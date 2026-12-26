@@ -732,26 +732,7 @@ function pointToSegmentDistance(point, start, end) {
 function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const now = performance.now() / 1000;
-  // TRACK CONTROLLER MOVEMENT FOR THROWING
 
-for (const controller of controllers) {
-  const grip = controller.userData.grip;
-  const position = grip.getWorldPosition(new THREE.Vector3());
-
-  if (grip.userData.hasLastPosition) {
-    grip.userData.velocity
-      .copy(position)
-      .sub(grip.userData.lastPosition)
-      .divideScalar(Math.max(dt, 0.001));
-  }
-
-  grip.userData.lastPosition.copy(position);
-  grip.userData.hasLastPosition = true;
-}
-
-  // PLAYER MOVEMENT
-
- 
 // PLAYER MOVEMENT
 
 if (!renderer.xr.isPresenting) {
