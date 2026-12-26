@@ -440,6 +440,8 @@ const keys = {};
 const previousTip = new THREE.Vector3();
 let previousTipReady = false;
 let lastSwordSpeed = 0;
+let swordIsFlying = false;
+const thrownSwordVelocity = new THREE.Vector3();
 
 // HUD
 
@@ -500,7 +502,7 @@ function grabSword(holder) {
   if (sword.parent) sword.parent.remove(sword);
 
   holder.add(sword);
-  sword.position.set(0, 0, -0.12);
+  sword.position.set(0, 0, -0.72);
   sword.rotation.set(Math.PI / 2, 0, 0);
 
   previousTip.copy(getSwordTipWorld());
@@ -606,6 +608,9 @@ for (let i = 0; i < 2; i++) {
 
   const grip = renderer.xr.getControllerGrip(i);
   player.add(grip);
+  grip.userData.lastPosition = new THREE.Vector3();
+  grip.userData.velocity = new THREE.Vector3();
+  grip.userData.hasLastPosition = false;
 
   const handMarker = new THREE.Mesh(
     new THREE.SphereGeometry(0.055, 12, 8),
@@ -624,6 +629,29 @@ for (let i = 0; i < 2; i++) {
 
   controller.addEventListener('disconnected', () => {
     if (heldBy === grip) dropSword();
+    function throwSword(holder) {
+  const worldPosition = sword.getWorldPosition(new THREE.Vector3());
+  const worldQuaternion = sword.getWorldQuaternion(new THREE.Quaternion());
+
+  holder.remove(sword);
+  scene.add(sword);
+
+  sword.position.copy(worldPosition);
+  sword.quaternion.copy(worldQuaternion);
+
+  thrownSwordVelocity.copy(holder.userData.velocity);
+  thrownSwordVelocity.multiplyScalar(1.5);
+
+  if (thrownSwordVelocity.length() > 14) {
+    thrownSwordVelocity.setLength(14);
+  }
+
+  heldBy = null;
+  previousTipReady = false;
+  swordIsFlying = true;
+
+  messageEl.textContent = 'Sword thrown!';
+}
     controller.userData.inputSource = null;
   });
 
@@ -631,10 +659,9 @@ for (let i = 0; i < 2; i++) {
     const handPosition = grip.getWorldPosition(new THREE.Vector3());
     const swordPosition = sword.getWorldPosition(new THREE.Vector3());
 
-    if (!heldBy && swordPosition.distanceTo(handPosition) < 0.7) {
-      grabSword(grip);
-    }
-  });
+    controller.addEventListener('squeezeend', () => {
+  if (heldBy === grip) throwSword(grip);
+});
 
   controller.addEventListener('squeezeend', () => {
     if (heldBy === grip) dropSword();
@@ -705,6 +732,22 @@ function pointToSegmentDistance(point, start, end) {
 function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const now = performance.now() / 1000;
+  // TRACK CONTROLLER MOVEMENT FOR THROWING
+
+for (const controller of controllers) {
+  const grip = controller.userData.grip;
+  const position = grip.getWorldPosition(new THREE.Vector3());
+
+  if (grip.userData.hasLastPosition) {
+    grip.userData.velocity
+      .copy(position)
+      .sub(grip.userData.lastPosition)
+      .divideScalar(Math.max(dt, 0.001));
+  }
+
+  grip.userData.lastPosition.copy(position);
+  grip.userData.hasLastPosition = true;
+}
 
   // PLAYER MOVEMENT
 
@@ -772,7 +815,7 @@ if (!renderer.xr.isPresenting) {
 
   // LEFT STICK MOVEMENT
 
-  const movement = new THREE.Vector3(leftX, 0, -leftY);
+  const movement = new THREE.Vector3(leftX, 0, leftY);
 
   if (movement.length() < vrDeadzone) {
     movement.set(0, 0, 0);
@@ -821,7 +864,24 @@ if (!renderer.xr.isPresenting) {
 player.position.x = THREE.MathUtils.clamp(player.position.x, -5.2, 5.2);
 player.position.z = THREE.MathUtils.clamp(player.position.z, -5.2, 5.2);
 
+// THROWN SWORD PHYSICS
 
+if (swordIsFlying && !heldBy) {
+  thrownSwordVelocity.y -= 9.8 * dt;
+  sword.position.addScaledVector(thrownSwordVelocity, dt);
+
+  if (sword.position.y < 0.12) {
+    sword.position.y = 0.12;
+    thrownSwordVelocity.y *= -0.25;
+    thrownSwordVelocity.x *= 0.8;
+    thrownSwordVelocity.z *= 0.8;
+  }
+
+  if (thrownSwordVelocity.length() < 0.3) {
+    thrownSwordVelocity.set(0, 0, 0);
+    swordIsFlying = false;
+  }
+}
   // DESKTOP SWORD MOVEMENT
 
   if (desktopHeld) {
