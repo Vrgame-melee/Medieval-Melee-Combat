@@ -594,17 +594,18 @@ document.addEventListener('mousemove', (event) => {
   }
 });
 
+
 // VR CONTROLLERS
 
 const controllers = [];
 
 for (let i = 0; i < 2; i++) {
   const controller = renderer.xr.getController(i);
-  scene.add(controller);
+  player.add(controller);
   controllers.push(controller);
 
   const grip = renderer.xr.getControllerGrip(i);
-  scene.add(grip);
+  player.add(grip);
 
   const handMarker = new THREE.Mesh(
     new THREE.SphereGeometry(0.055, 12, 8),
@@ -615,13 +616,15 @@ for (let i = 0; i < 2; i++) {
 
   grip.add(handMarker);
   controller.userData.grip = grip;
+  controller.userData.aPressed = false;
 
   controller.addEventListener('connected', (event) => {
     controller.userData.inputSource = event.data;
   });
 
   controller.addEventListener('disconnected', () => {
-    if (heldBy === controller) dropSword();
+    if (heldBy === grip) dropSword();
+    controller.userData.inputSource = null;
   });
 
   controller.addEventListener('squeezestart', () => {
@@ -637,6 +640,15 @@ for (let i = 0; i < 2; i++) {
     if (heldBy === grip) dropSword();
   });
 }
+
+// VR MOVEMENT SETTINGS
+
+const vrMoveSpeed = 3;
+const vrTurnSpeed = 2.2;
+const vrDeadzone = 0.16;
+
+let jumpVelocity = 0;
+let jumpPressed = false;
 
 // ENTER VR
 
@@ -662,7 +674,7 @@ document.querySelector('#enter').addEventListener('click', async () => {
     await renderer.xr.setSession(session);
 
     helpEl.textContent =
-      'VR: squeeze/grip either controller near the sword to pick it up; release to drop it.';
+  'VR: Left stick move | Right stick turn | A jump | Grip to pick up or drop sword | Swing to attack';
 
   } catch (error) {
     messageEl.textContent = `Could not start VR: ${error.message}`;
@@ -696,31 +708,119 @@ function animate() {
 
   // PLAYER MOVEMENT
 
-  if (!renderer.xr.isPresenting) {
-    const forward = new THREE.Vector3(0, 0, -1)
-      .applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+ 
+// PLAYER MOVEMENT
 
-    forward.y = 0;
-    forward.normalize();
+if (!renderer.xr.isPresenting) {
+  // DESKTOP MOVEMENT
 
-    const right = new THREE.Vector3()
-      .crossVectors(forward, new THREE.Vector3(0, 1, 0))
-      .negate();
+  const forward = new THREE.Vector3(0, 0, -1)
+    .applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
 
-    const movement = new THREE.Vector3();
+  forward.y = 0;
+  forward.normalize();
 
-    if (keys.KeyW) movement.add(forward);
-    if (keys.KeyS) movement.sub(forward);
-    if (keys.KeyD) movement.add(right);
-    if (keys.KeyA) movement.sub(right);
+  const right = new THREE.Vector3()
+    .crossVectors(forward, new THREE.Vector3(0, 1, 0))
+    .negate();
 
-    if (movement.lengthSq()) {
-      player.position.addScaledVector(movement.normalize(), 3 * dt);
+  const movement = new THREE.Vector3();
+
+  if (keys.KeyW) movement.add(forward);
+  if (keys.KeyS) movement.sub(forward);
+  if (keys.KeyD) movement.add(right);
+  if (keys.KeyA) movement.sub(right);
+
+  if (movement.lengthSq()) {
+    player.position.addScaledVector(movement.normalize(), 3 * dt);
+  }
+
+} else {
+  // QUEST 2 CONTROLLER MOVEMENT
+
+  let leftX = 0;
+  let leftY = 0;
+  let rightX = 0;
+  let rightA = false;
+
+  for (const controller of controllers) {
+    const input = controller.userData.inputSource;
+
+    if (!input || !input.gamepad) continue;
+
+    const gamepad = input.gamepad;
+    const axes = gamepad.axes;
+
+    // Quest thumbsticks are normally axes 2 and 3.
+    // Fall back to axes 0 and 1 if needed.
+
+    const stickX = axes.length >= 4 ? axes[2] : axes[0];
+    const stickY = axes.length >= 4 ? axes[3] : axes[1];
+
+    if (input.handedness === 'left') {
+      leftX = stickX || 0;
+      leftY = stickY || 0;
     }
 
-    player.position.x = THREE.MathUtils.clamp(player.position.x, -5.2, 5.2);
-    player.position.z = THREE.MathUtils.clamp(player.position.z, -5.2, 5.2);
+    if (input.handedness === 'right') {
+      rightX = stickX || 0;
+
+      const aButton = gamepad.buttons[4] || gamepad.buttons[3];
+      rightA = !!aButton?.pressed;
+    }
   }
+
+  // LEFT STICK MOVEMENT
+
+  const movement = new THREE.Vector3(leftX, 0, -leftY);
+
+  if (movement.length() < vrDeadzone) {
+    movement.set(0, 0, 0);
+  } else {
+    movement.normalize();
+    movement.applyAxisAngle(
+      new THREE.Vector3(0, 1, 0),
+      player.rotation.y
+    );
+
+    player.position.addScaledVector(
+      movement,
+      vrMoveSpeed * dt
+    );
+  }
+
+  // RIGHT STICK HORIZONTAL TURNING
+
+  if (Math.abs(rightX) > vrDeadzone) {
+    player.rotation.y -= rightX * vrTurnSpeed * dt;
+  }
+
+  // A BUTTON JUMP
+
+  if (rightA && !jumpPressed && player.position.y <= 0.001) {
+    jumpVelocity = 4.5;
+  }
+
+  jumpPressed = rightA;
+
+  // JUMP GRAVITY
+
+  if (player.position.y > 0 || jumpVelocity > 0) {
+    jumpVelocity -= 12 * dt;
+    player.position.y += jumpVelocity * dt;
+
+    if (player.position.y < 0) {
+      player.position.y = 0;
+      jumpVelocity = 0;
+    }
+  }
+}
+
+// KEEP PLAYER INSIDE THE ROOM
+
+player.position.x = THREE.MathUtils.clamp(player.position.x, -5.2, 5.2);
+player.position.z = THREE.MathUtils.clamp(player.position.z, -5.2, 5.2);
+
 
   // DESKTOP SWORD MOVEMENT
 
