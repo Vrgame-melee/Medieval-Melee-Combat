@@ -1226,6 +1226,9 @@ function handleVRMenuSelect(controller) {
 function makePanel(title, subtitle = '') {
   overlay.innerHTML = '';
   overlay.style.display = renderer.xr.isPresenting ? 'none' : 'flex';
+  overlay.style.alignItems = 'center';
+  overlay.style.background = 'rgba(0,0,0,.82)';
+  overlay.style.pointerEvents = 'auto';
   vrMenuTitle = title;
   vrMenuSubtitle = subtitle;
   vrMenuButtons = [];
@@ -1480,16 +1483,22 @@ function clearDeathReturnDummy() {
 
 function showDeathScreen() {
   gameState = 'dead';
-  function showDeathScreen() {
-  gameState = 'dead';
   updateHUD();
   clearUpgradeDummies();
   clearDeathReturnDummy();
 
   const panel = makePanel('YOU DIED', 'Hit the mannequin in front of you to return to the selection room.');
 
+  // Move overlay to the top middle with a translucent background
+  overlay.style.alignItems = 'flex-start';
+  overlay.style.paddingTop = '24px';
+  overlay.style.background = 'rgba(0, 0, 0, 0.15)';
+  overlay.style.pointerEvents = 'none';
+  panel.style.background = 'rgba(25, 21, 18, 0.65)';
+  panel.style.padding = '16px 24px';
+
   const stats = document.createElement('p');
-  stats.style.cssText = 'font-size:18px;line-height:1.8;color:#eee;';
+  stats.style.cssText = 'font-size:18px;line-height:1.6;color:#eee;margin:8px 0 0;';
   stats.textContent = `Enemies killed: ${playerStats.enemiesKilled}\nRounds completed: ${playerStats.roundsCompleted}`;
   stats.style.whiteSpace = 'pre-line';
   panel.appendChild(stats);
