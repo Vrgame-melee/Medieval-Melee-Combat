@@ -658,8 +658,8 @@ let transitionTimer = 0;
 
 const difficultySettings = {
   easy:   { playerHealth: 100, enemyDamage: 15, enemyHealthBonus: 0, enemies: 1 },
-  medium: { playerHealth: 150, enemyDamage: 15, enemyHealthBonus: 5, enemies: 5 },
-  hard:   { playerHealth: 250, enemyDamage: 20, enemyHealthBonus: 10, enemies: 7 }
+  medium: { playerHealth: 115, enemyDamage: 15, enemyHealthBonus: 5, enemies: 2 },
+  hard:   { playerHealth: 150, enemyDamage: 20, enemyHealthBonus: 10, enemies: 3 }
 };
 
 const weaponStats = {
@@ -1376,16 +1376,84 @@ function showTrainingMenu() {
   });
 }
 
+let upgradeDummies = [];
+
+function clearUpgradeDummies() {
+  for (const dummy of upgradeDummies) {
+    scene.remove(dummy);
+    if (dummy.userData.selectionLabel) scene.remove(dummy.userData.selectionLabel);
+  }
+  upgradeDummies = [];
+}
+
+function createChoiceDummy(labelText, x, z, onSelect) {
+  const originalData = enemy.userData;
+  let dummy;
+  enemy.userData = {};
+  try {
+    dummy = enemy.clone(true);
+  } finally {
+    enemy.userData = originalData;
+  }
+
+  dummy.name = `Choice ${labelText}`;
+  dummy.position.set(x, 0, z);
+  dummy.scale.setScalar(0.85);
+  dummy.userData = {
+    alive: true,
+    health: 100,
+    maxHealth: 100,
+    onSelect
+  };
+
+  for (const child of [...dummy.children]) {
+    if (child.name === 'Enemy Weapon Pivot') dummy.remove(child);
+  }
+  equipEnemyWeapon('sword', dummy);
+  makeHealthBar(dummy);
+
+  const texture = makeCanvasTexture(512, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#241d16';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#c5a36b';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 40px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(labelText, w / 2, h / 2);
+  });
+
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture }));
+  label.position.set(x, 3.2, z);
+  label.scale.set(2.3, 0.56, 1);
+
+  dummy.userData.selectionLabel = label;
+  scene.add(dummy, label);
+  return dummy;
+}
+
 function showUpgradeMenu() {
   gameState = 'upgrade';
+  clearUpgradeDummies();
+  overlay.style.display = 'none';
+  vrMenuTitle = '';
+  refreshVRMenu();
 
-  const panel = makePanel(
-    'BOSS DEFEATED',
-    'Choose one permanent upgrade. Enemies will grow stronger in the same category.'
+  // Spawn 2 upgrade mannequins in front of the player inside the Colosseum
+  upgradeDummies.push(
+    createChoiceDummy('+15 HEALTH', ARENA_CENTER.x - 2.2, ARENA_CENTER.z + 2.5, () => {
+      clearUpgradeDummies();
+      chooseUpgrade('health');
+    }),
+    createChoiceDummy('+15 DAMAGE', ARENA_CENTER.x + 2.2, ARENA_CENTER.z + 2.5, () => {
+      clearUpgradeDummies();
+      chooseUpgrade('damage');
+    })
   );
 
-  addMenuButton(panel, '+15 MAXIMUM HEALTH', () => chooseUpgrade('health'));
-  addMenuButton(panel, '+15 PLAYER DAMAGE', () => chooseUpgrade('damage'));
+  setMessage('BOSS DEFEATED — HIT A MANNEQUIN TO CHOOSE YOUR UPGRADE');
 }
 
 function resetSelectionRoom() {
@@ -1396,20 +1464,49 @@ function resetSelectionRoom() {
   updateHUD();
   showSelectionRoom();
 }
+let deathReturnDummy = null;
+
+function clearDeathReturnDummy() {
+  if (!deathReturnDummy) return;
+  scene.remove(deathReturnDummy);
+  if (deathReturnDummy.userData.selectionLabel) {
+    scene.remove(deathReturnDummy.userData.selectionLabel);
+  }
+  deathReturnDummy = null;
+}
+
 function showDeathScreen() {
   gameState = 'dead';
+  clearUpgradeDummies();
+  clearDeathReturnDummy();
 
-  const panel = makePanel('YOU DIED', 'Your run has ended.');
+  const panel = makePanel('YOU DIED', 'Hit the mannequin in front of you to return to the selection room.');
 
   const stats = document.createElement('p');
   stats.style.cssText = 'font-size:18px;line-height:1.8;color:#eee;';
   stats.textContent = `Enemies killed: ${playerStats.enemiesKilled}\nRounds completed: ${playerStats.roundsCompleted}`;
   stats.style.whiteSpace = 'pre-line';
   panel.appendChild(stats);
-  vrMenuSubtitle = `Your run has ended. Enemies killed: ${playerStats.enemiesKilled}. Rounds completed: ${playerStats.roundsCompleted}.`;
 
-  addMenuButton(panel, 'RETURN TO SELECTION ROOM', () => resetSelectionRoom());
-  refreshVRMenu();
+  // Keep the overlay hidden in VR so the mannequin is clear to hit
+  if (renderer.xr.isPresenting) {
+    overlay.style.display = 'none';
+    vrMenuTitle = '';
+    refreshVRMenu();
+  }
+
+  deathReturnDummy = createChoiceDummy(
+    'RETURN TO START',
+    player.position.x,
+    player.position.z - 2.6,
+    () => {
+      clearDeathReturnDummy();
+      overlay.style.display = 'none';
+      resetSelectionRoom();
+    }
+  );
+
+  setMessage(`YOU DIED — KILLED: ${playerStats.enemiesKilled} | ROUNDS: ${playerStats.roundsCompleted} — HIT MANNEQUIN TO RESTART`);
 }
 
 let roundWaveEl = document.querySelector('#roundWave');
@@ -2421,9 +2518,13 @@ function updatePlayerWeapon(dt, now) {
       const targets =
         gameState === 'selecting'
           ? selectionDummies.filter(dummy => dummy.userData.alive)
-          : gameState === 'training'
-            ? (enemy.userData.alive ? [enemy] : [])
-            : activeEnemies;
+          : gameState === 'upgrade'
+            ? upgradeDummies.filter(dummy => dummy.userData.alive)
+            : gameState === 'dead'
+              ? (deathReturnDummy && deathReturnDummy.userData.alive ? [deathReturnDummy] : [])
+              : gameState === 'training'
+                ? (enemy.userData.alive ? [enemy] : [])
+                : activeEnemies;
 
       for (const target of targets) {
         const center = target.getWorldPosition(new THREE.Vector3()).add(
@@ -2451,6 +2552,13 @@ function updatePlayerWeapon(dt, now) {
 
         if (gameState === 'selecting') {
           damageSelectionDummy(hitTarget, damage);
+        } else if (gameState === 'upgrade' || gameState === 'dead') {
+          hitTarget.userData.health = Math.max(0, hitTarget.userData.health - damage);
+          updateEnemyHealthBar(hitTarget);
+          if (hitTarget.userData.health <= 0 && hitTarget.userData.alive) {
+            hitTarget.userData.alive = false;
+            if (hitTarget.userData.onSelect) hitTarget.userData.onSelect();
+          }
         } else if (gameState === 'training') {
           damageTrainingDummy(damage);
         } else if (gameState === 'arena') {
@@ -2639,11 +2747,7 @@ function animate() {
     grip.userData.hasLastPosition = true;
   }
 
-  if (
-    gameState !== 'menu' &&
-    gameState !== 'upgrade' &&
-    gameState !== 'dead'
-  ) {
+  if (gameState !== 'menu') {
     updatePlayerMovement(dt);
   }
 
@@ -2668,7 +2772,12 @@ if (gameState === 'selecting') {
   if (gameState === 'arena') {
     updateEnemies(dt, now);
     updatePlayerWeapon(dt, now);
-  } else if (gameState === 'training' || gameState === 'selecting') {
+  } else if (
+    gameState === 'training' ||
+    gameState === 'selecting' ||
+    gameState === 'upgrade' ||
+    gameState === 'dead'
+  ) {
     updatePlayerWeapon(dt, now);
   }
 
