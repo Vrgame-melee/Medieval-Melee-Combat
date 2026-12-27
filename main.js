@@ -252,6 +252,24 @@ scene.add(enemy);
 
 const enemyParts = new THREE.Group();
 enemy.add(enemyParts);
+// ENEMY FLOATING HEALTH BAR
+
+const enemyHealthBar = new THREE.Group();
+enemyHealthBar.position.set(0, 2.65, 0);
+enemy.add(enemyHealthBar);
+
+const healthBarBackground = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.9, 0.12),
+  new THREE.MeshBasicMaterial({ color: 0x333333, side: THREE.DoubleSide })
+);
+enemyHealthBar.add(healthBarBackground);
+
+const healthBarFill = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.86, 0.08),
+  new THREE.MeshBasicMaterial({ color: 0x22cc44, side: THREE.DoubleSide })
+);
+healthBarFill.position.z = 0.005;
+enemyHealthBar.add(healthBarFill);
 
 // LEGS AND BOOTS
 
@@ -444,15 +462,16 @@ let lastSwordSpeed = 0;
 // HUD
 
 const playerHealthEl = document.querySelector('#playerHealth');
-const enemyHealthEl = document.querySelector('#enemyHealth');
 const messageEl = document.querySelector('#message');
 const helpEl = document.querySelector('#help');
 
 function updateHud() {
   playerHealthEl.textContent = `Player health: ${Math.ceil(playerHealth)}`;
-  enemyHealthEl.textContent = enemyAlive
-    ? `Raider health: ${Math.ceil(enemyHealth)}`
-    : 'Raider defeated';
+
+  const healthPercent = Math.max(0, enemyHealth / 100);
+
+  healthBarFill.scale.x = healthPercent;
+  healthBarFill.position.x = -0.43 * (1 - healthPercent);
 }
 
 function damagePlayer(amount) {
@@ -657,15 +676,16 @@ for (let i = 0; i < 2; i++) {
     controller.userData.inputSource = event.data;
   });
 
-  controller.addEventListener('disconnected', () => {
-    if (heldBy === grip) dropSword();
-    controller.userData.inputSource = null;
-  });
-
   controller.addEventListener('squeezestart', () => {
+  if (heldBy === grip) {
+    dropSword();
+    return;
+  }
+
   if (!heldBy) {
     swordIsFlying = false;
     thrownSwordVelocity.set(0, 0, 0);
+    thrownSwordSpin.set(0, 0, 0);
     grabSword(grip);
   }
 });
@@ -909,6 +929,10 @@ if (swordIsFlying && !heldBy) {
 
     sword.quaternion.slerp(desiredQuaternion, Math.min(1, dt * 20));
   }
+
+  // KEEP ENEMY HEALTH BAR FACING PLAYER
+
+enemyHealthBar.lookAt(camera.getWorldPosition(new THREE.Vector3()));
 
   // ENEMY AI
 
