@@ -1527,36 +1527,7 @@ function showDeathScreen() {
 
   setMessage(`YOU DIED — KILLED: ${playerStats.enemiesKilled} | ROUNDS: ${playerStats.roundsCompleted} — HIT MANNEQUIN TO RESTART`);
 }
-  clearUpgradeDummies();
-  clearDeathReturnDummy();
-
-  const panel = makePanel('YOU DIED', 'Hit the mannequin in front of you to return to the selection room.');
-
-  const stats = document.createElement('p');
-  stats.style.cssText = 'font-size:18px;line-height:1.8;color:#eee;';
-  stats.textContent = `Enemies killed: ${playerStats.enemiesKilled}\nRounds completed: ${playerStats.roundsCompleted}`;
-  stats.style.whiteSpace = 'pre-line';
-  panel.appendChild(stats);
-
-  // Keep the overlay hidden in VR so the mannequin is clear to hit
-  if (renderer.xr.isPresenting) {
-    overlay.style.display = 'none';
-    vrMenuTitle = '';
-    refreshVRMenu();
-  }
-
-  deathReturnDummy = createChoiceDummy(
-    'RETURN TO START',
-    player.position.x,
-    player.position.z - 2.6,
-    () => {
-      clearDeathReturnDummy();
-      overlay.style.display = 'none';
-      resetSelectionRoom();
-    }
-  );
-
-  setMessage(`YOU DIED — KILLED: ${playerStats.enemiesKilled} | ROUNDS: ${playerStats.roundsCompleted} — HIT MANNEQUIN TO RESTART`);
+  
 
 let roundWaveEl = document.querySelector('#roundWave');
 if (!roundWaveEl && hud) {
