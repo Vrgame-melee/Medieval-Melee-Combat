@@ -714,6 +714,7 @@ function selectWeapon(type) {
 
   if (weaponButtons) updateWeaponButtons();
   if (messageEl) messageEl.textContent = `${type.toUpperCase()} selected`;
+  if (vrMenuTitle) refreshVRMenu();
 }
 
 function equipEnemyWeapon(type, target) {
@@ -1009,9 +1010,138 @@ overlay.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;
 document.body.appendChild(overlay);
 enterButton.style.zIndex = '3001';
 
+// World-space menus are used in VR because ordinary website buttons are not
+// reliably displayed by every Quest Browser WebXR session.
+const vrMenuGroup = new THREE.Group();
+vrMenuGroup.name = 'VR Menu';
+vrMenuGroup.position.set(0, 0, -1.65);
+vrMenuGroup.visible = false;
+camera.add(vrMenuGroup);
+
+const vrMenuRaycaster = new THREE.Raycaster();
+let vrMenuTitle = '';
+let vrMenuSubtitle = '';
+let vrMenuButtons = [];
+
+function makeCanvasTexture(width, height, draw) {
+  const canvasTextureSource = document.createElement('canvas');
+  canvasTextureSource.width = width;
+  canvasTextureSource.height = height;
+  const ctx = canvasTextureSource.getContext('2d');
+  draw(ctx, width, height);
+  const texture = new THREE.CanvasTexture(canvasTextureSource);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  return texture;
+}
+
+function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 4) {
+  const words = String(text || '').split(/\s+/);
+  let line = '';
+  let lineCount = 0;
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      ctx.fillText(line, x, y + lineCount * lineHeight);
+      line = word;
+      lineCount++;
+      if (lineCount >= maxLines) return;
+    } else {
+      line = test;
+    }
+  }
+  if (line && lineCount < maxLines) ctx.fillText(line, x, y + lineCount * lineHeight);
+}
+
+function refreshVRMenu() {
+  while (vrMenuGroup.children.length) {
+    const child = vrMenuGroup.children[0];
+    vrMenuGroup.remove(child);
+    if (child.material) child.material.dispose();
+    if (child.geometry) child.geometry.dispose();
+  }
+
+  if (!vrMenuTitle) {
+    vrMenuGroup.visible = false;
+    return;
+  }
+
+  const panelTexture = makeCanvasTexture(1024, 1024, (ctx, w, h) => {
+    ctx.clearRect(0, 0, w, h);
+    const gradient = ctx.createLinearGradient(0, 0, 0, h);
+    gradient.addColorStop(0, '#332b22');
+    gradient.addColorStop(1, '#171513');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#c5a36b';
+    ctx.lineWidth = 12;
+    ctx.strokeRect(12, 12, w - 24, h - 24);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e8c98f';
+    ctx.font = 'bold 66px Arial';
+    drawWrappedText(ctx, vrMenuTitle, w / 2, 115, 880, 76, 1);
+    ctx.fillStyle = '#eeeeee';
+    ctx.font = '34px Arial';
+    drawWrappedText(ctx, vrMenuSubtitle, w / 2, 205, 850, 48, 3);
+  });
+
+  const panel = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.45, 1.45),
+    new THREE.MeshBasicMaterial({ map: panelTexture, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })
+  );
+  panel.position.z = -0.01;
+  panel.renderOrder = 10000;
+  vrMenuGroup.add(panel);
+
+  const buttonStartY = 0.30;
+  const buttonStep = Math.min(0.27, 1.05 / Math.max(vrMenuButtons.length, 1));
+  vrMenuButtons.forEach((item, index) => {
+    const isSelected = item.label.toUpperCase().startsWith(selectedWeapon.toUpperCase()) && gameState === 'training';
+    const buttonTexture = makeCanvasTexture(768, 128, (ctx, w, h) => {
+      ctx.fillStyle = isSelected ? '#8a6636' : '#51412e';
+      ctx.fillRect(5, 5, w - 10, h - 10);
+      ctx.strokeStyle = '#c5a36b';
+      ctx.lineWidth = 7;
+      ctx.strokeRect(5, 5, w - 10, h - 10);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 38px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const label = item.label.replace(/\n/g, '  ·  ');
+      ctx.fillText(label.length > 27 ? `${label.slice(0, 26)}…` : label, w / 2, h / 2);
+    });
+    const buttonMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.16, 0.19),
+      new THREE.MeshBasicMaterial({ map: buttonTexture, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })
+    );
+    buttonMesh.position.set(0, buttonStartY - index * buttonStep, 0.01);
+    buttonMesh.renderOrder = 10001;
+    buttonMesh.userData.menuAction = item.onClick;
+    vrMenuGroup.add(buttonMesh);
+  });
+
+  vrMenuGroup.visible = renderer.xr.isPresenting;
+}
+
+function handleVRMenuSelect(controller) {
+  if (!renderer.xr.isPresenting || !vrMenuGroup.visible) return;
+  const origin = controller.getWorldPosition(new THREE.Vector3());
+  const direction = new THREE.Vector3(0, 0, -1).applyQuaternion(
+    controller.getWorldQuaternion(new THREE.Quaternion())
+  ).normalize();
+  vrMenuRaycaster.set(origin, direction);
+  const hits = vrMenuRaycaster.intersectObjects(vrMenuGroup.children, false);
+  const hit = hits.find(result => typeof result.object.userData.menuAction === 'function');
+  if (hit) hit.object.userData.menuAction();
+}
+
 function makePanel(title, subtitle = '') {
   overlay.innerHTML = '';
-  overlay.style.display = 'flex';
+  overlay.style.display = renderer.xr.isPresenting ? 'none' : 'flex';
+  vrMenuTitle = title;
+  vrMenuSubtitle = subtitle;
+  vrMenuButtons = [];
 
   const panel = document.createElement('div');
   panel.style.cssText = 'width:min(560px,94vw);max-height:90vh;overflow:auto;background:linear-gradient(#332b22,#171513);border:2px solid #a98a58;border-radius:14px;padding:26px;box-shadow:0 12px 50px #000;';
@@ -1038,6 +1168,8 @@ function addMenuButton(parent, label, onClick) {
   button.style.cssText = 'display:block;width:100%;margin:10px 0;padding:14px 18px;border:1px solid #c5a36b;border-radius:8px;background:#51412e;color:white;font-size:17px;font-weight:bold;cursor:pointer;';
   button.addEventListener('click', onClick);
   parent.appendChild(button);
+  vrMenuButtons.push({ label, onClick });
+  refreshVRMenu();
   return button;
 }
 
@@ -1103,6 +1235,8 @@ function showTrainingMenu() {
 
   addMenuButton(panel, 'CONTINUE TRAINING', () => {
     overlay.style.display = 'none';
+    vrMenuTitle = '';
+    refreshVRMenu();
   });
 }
 
@@ -1128,8 +1262,10 @@ function showDeathScreen() {
   stats.textContent = `Enemies killed: ${playerStats.enemiesKilled}\nRounds completed: ${playerStats.roundsCompleted}`;
   stats.style.whiteSpace = 'pre-line';
   panel.appendChild(stats);
+  vrMenuSubtitle = `Your run has ended. Enemies killed: ${playerStats.enemiesKilled}. Rounds completed: ${playerStats.roundsCompleted}.`;
 
   addMenuButton(panel, 'RETURN TO WEAPONS ROOM', () => resetToTraining());
+  refreshVRMenu();
 }
 
 function updateHUD() {
@@ -1197,6 +1333,7 @@ function createEnemy({ boss = false, index = 0, position }) {
   }
 
   foe.name = boss ? 'Colosseum Champion' : `Raider ${nextEnemyId}`;
+  foe.visible = true;
   foe.userData.isTrainingDummy = false;
   foe.userData.id = nextEnemyId++;
   foe.userData.isBoss = boss;
@@ -1300,7 +1437,7 @@ function beginColosseum() {
   scene.remove(enemy);
   clearActiveEnemies();
 
-  setPlayerPosition(ARENA_CENTER.x, ARENA_CENTER.z + 5.5);
+  setPlayerPosition(ARENA_CENTER.x, ARENA_CENTER.z + 7.0);
   player.rotation.y = 0;
 
   gameState = 'arena';
@@ -1310,6 +1447,8 @@ function beginColosseum() {
 
   startWave();
   overlay.style.display = 'none';
+  vrMenuTitle = '';
+  refreshVRMenu();
 
   helpEl.textContent = 'Desktop: WASD move · Mouse look · E pick up/drop · 1/2/3 weapon. VR: left stick move · right stick turn · A jump · grip pick up/drop.';
 }
@@ -1323,7 +1462,7 @@ function startWave() {
   const spawnRadius = bossRound ? 6 : 5.5;
 
   for (let i = 0; i < count; i++) {
-    const angle = -Math.PI / 2 + (Math.PI * 2 * i / count);
+    const angle = Math.PI / 2 + (Math.PI * 2 * i / count);
 
     const pos = new THREE.Vector3(
       ARENA_CENTER.x + Math.cos(angle) * spawnRadius,
@@ -1398,12 +1537,14 @@ function chooseUpgrade(type) {
 
   updateHUD();
 
-  setPlayerPosition(ARENA_CENTER.x, ARENA_CENTER.z + 5.5);
+  setPlayerPosition(ARENA_CENTER.x, ARENA_CENTER.z + 7.0);
   player.rotation.y = 0;
 
   transitionTimer = 10;
   gameState = 'arena';
   overlay.style.display = 'none';
+  vrMenuTitle = '';
+  refreshVRMenu();
 
   setMessage(
     type === 'health'
@@ -1692,6 +1833,10 @@ for (let i = 0; i < 2; i++) {
     controller.userData.inputSource = event.data;
   });
 
+  controller.addEventListener('selectstart', () => {
+    handleVRMenuSelect(controller);
+  });
+
   controller.addEventListener('squeezestart', () => {
     if (heldBy === grip) {
       if (grip.userData.velocity.length() > 4.5) {
@@ -1773,8 +1918,18 @@ enterButton.addEventListener('click', async () => {
     });
 
     await renderer.xr.setSession(session);
+    overlay.style.display = 'none';
+    vrMenuGroup.visible = Boolean(vrMenuTitle);
+    refreshVRMenu();
 
-    helpEl.textContent = 'VR: Left stick move · Right stick turn · A jump · Grip pick up/drop · Swing to attack';
+    session.addEventListener('end', () => {
+      vrMenuGroup.visible = false;
+      if (gameState === 'menu' || gameState === 'training' || gameState === 'upgrade' || gameState === 'dead') {
+        overlay.style.display = 'flex';
+      }
+    });
+
+    helpEl.textContent = 'VR: Point a controller at menu buttons and press the trigger. Left stick move · Right stick turn · A jump · Grip pick up/drop.';
   } catch (error) {
     setMessage(`COULD NOT START VR: ${error.message}`);
   }
@@ -2286,3 +2441,4 @@ window.addEventListener('resize', () => {
 
 updateHUD();
 showMainMenu();
+refreshVRMenu();
