@@ -63,7 +63,6 @@ scene.add(mainLight);
 
 // DUNGEON ROOM
 
-
 // DUNGEON ROOM - ANCIENT STONE DUNGEON
 
 const roomStone = [
@@ -218,7 +217,6 @@ for (let z of [-3.5, 0, 3.5]) {
   roomBox(11, 0.35, 0.35, 0, 4.05, z, darkStone);
 }
 
-
 // TORCHES
 
 for (const x of [-5.55, 5.55]) {
@@ -252,6 +250,7 @@ scene.add(enemy);
 
 const enemyParts = new THREE.Group();
 enemy.add(enemyParts);
+
 // ENEMY FLOATING HEALTH BAR
 
 const enemyHealthBar = new THREE.Group();
@@ -378,106 +377,697 @@ helmetRidge.position.set(0, 2.2, 0);
 helmetRidge.castShadow = true;
 enemyParts.add(helmetRidge);
 
+// WEAPON MODELS AND PROCEDURAL TEXTURES
 
- // HEALTH
+function createSurfaceTexture(type) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
 
-let enemyHealth = 100;
-let playerHealth = 100;
-let enemyAlive = true;
-let nextAttack = 0;
-let lastHit = 0;
+  const ctx = canvas.getContext('2d');
 
-// REGENERATION
+  if (type === 'steel') {
+    const gradient = ctx.createLinearGradient(0, 0, 512, 0);
+    gradient.addColorStop(0, '#777f85');
+    gradient.addColorStop(0.5, '#e0e3e5');
+    gradient.addColorStop(1, '#737b82');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 512, 512);
 
-function regenerateAfterRound() {
-  playerHealth = Math.min(100, playerHealth + 50);
-  updateHud();
+    ctx.strokeStyle = 'rgba(40,45,50,0.3)';
+    for (let i = 0; i < 100; i++) {
+      const y = Math.random() * 512;
+      ctx.beginPath();
+      ctx.moveTo(Math.random() * 512, y);
+      ctx.lineTo(Math.random() * 512, y + Math.random() * 3);
+      ctx.stroke();
+    }
+  }
+
+  if (type === 'wood') {
+    ctx.fillStyle = '#55331e';
+    ctx.fillRect(0, 0, 512, 512);
+
+    for (let i = 0; i < 55; i++) {
+      ctx.strokeStyle = i % 2 ? '#805332' : '#321c12';
+      ctx.lineWidth = Math.random() * 3 + 1;
+      ctx.beginPath();
+      const x = Math.random() * 512;
+      ctx.moveTo(x, 0);
+      ctx.bezierCurveTo(
+        x - 25, 170,
+        x + 25, 340,
+        x, 512
+      );
+      ctx.stroke();
+    }
+  }
+
+  if (type === 'leather') {
+    ctx.fillStyle = '#24150f';
+    ctx.fillRect(0, 0, 512, 512);
+
+    ctx.strokeStyle = '#63412c';
+    ctx.lineWidth = 5;
+
+    for (let i = -512; i < 1024; i += 35) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 512, 512);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(i + 512, 0);
+      ctx.lineTo(i, 512);
+      ctx.stroke();
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }
 
-function regenerateAfterLevel() {
-  playerHealth = 100;
-  updateHud();
-}
+const steelTexture = createSurfaceTexture('steel');
+const woodTexture = createSurfaceTexture('wood');
+const leatherTexture = createSurfaceTexture('leather');
 
-// SWORD
+const steelMaterial = new THREE.MeshStandardMaterial({
+  map: steelTexture,
+  metalness: 0.85,
+  roughness: 0.32
+});
+
+const woodMaterial = new THREE.MeshStandardMaterial({
+  map: woodTexture,
+  roughness: 0.85
+});
+
+const leatherMaterial = new THREE.MeshStandardMaterial({
+  map: leatherTexture,
+  roughness: 0.95
+});
+
+const goldMaterial = new THREE.MeshStandardMaterial({
+  color: 0x94713d,
+  metalness: 0.7,
+  roughness: 0.4
+});
+
+// WEAPON HOLDER
 
 const sword = new THREE.Group();
-sword.name = 'Training Sword';
+sword.name = 'Training Weapon';
 scene.add(sword);
 
 sword.position.set(-0.45, 1.05, -1.8);
 sword.rotation.z = Math.PI / 2;
 
-const blade = new THREE.Mesh(
+// HELPER FOR WEAPON PARTS
+
+function weaponBox(parent, size, position, mat) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(...size),
+    mat
+  );
+  mesh.position.set(...position);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function weaponCylinder(parent, radius, length, position, mat) {
+  const mesh = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius, length, 12),
+    mat
+  );
+  mesh.position.set(...position);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+// SWORD
+
+const swordModel = new THREE.Group();
+
+const swordBlade = new THREE.Mesh(
   new THREE.CapsuleGeometry(0.0375, 0.95, 4, 8),
-  material(0xc4cbd0, 0.28, 0.72)
+  steelMaterial
 );
+swordBlade.position.y = -0.02;
+swordModel.add(swordBlade);
 
-blade.name = 'Sword blade';
-blade.castShadow = true;
-sword.add(blade);
-
-const tip = new THREE.Mesh(
+const swordTip = new THREE.Mesh(
   new THREE.ConeGeometry(0.038, 0.16, 8),
-  material(0xc4cbd0, 0.28, 0.72)
+  steelMaterial
+);
+swordTip.position.y = -0.57;
+swordTip.rotation.z = Math.PI;
+swordModel.add(swordTip);
+
+weaponBox(swordModel, [0.36, 0.075, 0.11], [0, 0.52, 0], goldMaterial);
+
+const swordHandle = weaponCylinder(
+  swordModel, 0.052, 0.32, [0, 0.72, 0], leatherMaterial
 );
 
-tip.position.y = -0.57;
-tip.rotation.z = Math.PI;
-sword.add(tip);
+const swordPommel = new THREE.Mesh(
+  new THREE.SphereGeometry(0.075, 12, 10),
+  goldMaterial
+);
+swordPommel.position.y = 0.91;
+swordModel.add(swordPommel);
 
-addBox('Sword crossguard', [0, 0.52, 0],
-  [0.36, 0.075, 0.11], 0xa17b42, sword, 0.45);
+// AXE
 
-const handle = new THREE.Mesh(
-  new THREE.CylinderGeometry(0.052, 0.052, 0.32, 10),
-  material(0x382012)
+const axeModel = new THREE.Group();
+
+weaponCylinder(axeModel, 0.055, 1.35, [0, 0.05, 0], woodMaterial);
+
+weaponCylinder(
+  axeModel, 0.065, 0.32, [0, 0.58, 0], leatherMaterial
 );
 
-handle.name = 'Sword handle';
-handle.position.y = 0.72;
-sword.add(handle);
-
-const pommel = new THREE.Mesh(
-  new THREE.SphereGeometry(0.075, 10, 8),
-  material(0xa17b42, 0.45)
+weaponBox(
+  axeModel, [0.22, 0.08, 0.13], [0, 0.48, 0], goldMaterial
 );
 
-pommel.position.y = 0.91;
-sword.add(pommel);
+const axeHeadShape = new THREE.Shape();
+axeHeadShape.moveTo(0.02, 0.18);
+axeHeadShape.lineTo(0.28, 0.12);
+axeHeadShape.lineTo(0.55, -0.12);
+axeHeadShape.lineTo(0.62, -0.32);
+axeHeadShape.lineTo(0.48, -0.48);
+axeHeadShape.lineTo(0.20, -0.42);
+axeHeadShape.lineTo(0.02, -0.25);
+axeHeadShape.closePath();
 
-// SWORD CONTROL VARIABLES
+const axeHead = new THREE.Mesh(
+  new THREE.ExtrudeGeometry(axeHeadShape, {
+    depth: 0.12,
+    bevelEnabled: true,
+    bevelSegments: 2,
+    steps: 1,
+    bevelSize: 0.025,
+    bevelThickness: 0.025
+  }),
+  steelMaterial
+);
 
-let heldBy = null;
-let desktopHeld = false;
-let pointerLocked = false;
+axeHead.position.z = -0.06;
+axeModel.add(axeHead);
+
+// SPEAR
+
+const spearModel = new THREE.Group();
+
+weaponCylinder(
+  spearModel, 0.045, 1.65, [0, -0.08, 0], woodMaterial
+);
+
+weaponCylinder(
+  spearModel, 0.052, 0.3, [0, 0.55, 0], leatherMaterial
+);
+
+weaponCylinder(
+  spearModel, 0.075, 0.12, [0, 0.7, 0], goldMaterial
+);
+
+const spearHead = new THREE.Mesh(
+  new THREE.ConeGeometry(0.13, 0.42, 4),
+  steelMaterial
+);
+
+spearHead.position.y = -1.0;
+spearHead.rotation.z = Math.PI;
+spearModel.add(spearHead);
+
+// STORE ALL THREE MODELS
+
+const weaponModels = {
+  sword: swordModel,
+  axe: axeModel,
+  spear: spearModel
+};
+
+for (const [name, model] of Object.entries(weaponModels)) {
+  model.visible = name === 'sword';
+  sword.add(model);
+}
+
+// -----------------------------------------------------------------------------
+// DUNGEON 50 - GAME SYSTEMS
+// -----------------------------------------------------------------------------
+
+const playerStats = {
+  maxHealth: 100,
+  damageBonus: 0,
+  enemiesKilled: 0,
+  roundsCompleted: 0
+};
+
+let playerHealth = playerStats.maxHealth;
+let playerDamage = 50;
+let selectedWeapon = 'sword';
+let difficulty = 'easy';
+let gameState = 'menu';
+let currentRound = 1;
+let currentWave = 1;
+let wavesThisRound = 1;
+let enemiesPerWave = 1;
+let enemyHealthBonus = 0;
+let enemyDamageBonus = 0;
+let enemyBaseHealth = 100;
+let enemyBaseDamage = 15;
+let activeEnemies = [];
+let nextEnemyId = 1;
+let lastPlayerHit = 0;
+let transitionTimer = 0;
+
+const difficultySettings = {
+  easy:   { playerHealth: 100, enemyDamage: 15, enemyHealthBonus: 0, enemies: 1 },
+  medium: { playerHealth: 150, enemyDamage: 15, enemyHealthBonus: 5, enemies: 5 },
+  hard:   { playerHealth: 250, enemyDamage: 20, enemyHealthBonus: 10, enemies: 7 }
+};
+
+const weaponStats = {
+  sword: { damage: 50, reach: 1.0, blockStrength: 1.0 },
+  axe:   { damage: 60, reach: 1.0, blockStrength: 0.6 },
+  spear: { damage: 50, reach: 1.6, blockStrength: 0.5 }
+};
+
+const enemyWeaponStats = {
+  sword: { damageMultiplier: 1.0, reach: 1.0, attackSpeed: 1.0 },
+  axe:   { damageMultiplier: 1.4, reach: 1.0, attackSpeed: 0.7 },
+  spear: { damageMultiplier: 0.85, reach: 1.6, attackSpeed: 1.2 }
+};
+
+const ARENA_CENTER = new THREE.Vector3(20, 0, 0);
+const ARENA_RADIUS = 8.5;
+const clock = new THREE.Clock();
+const keys = {};
 let yaw = 0;
 let pitch = 0;
-
-const keys = {};
-const previousTip = new THREE.Vector3();
+let pointerLocked = false;
+let heldBy = null;
+let desktopHeld = false;
+let previousWeaponTip = new THREE.Vector3();
 let previousTipReady = false;
-let lastSwordSpeed = 0;
+let swordIsFlying = false;
+const thrownSwordVelocity = new THREE.Vector3();
+const thrownSwordSpin = new THREE.Vector3();
+let jumpVelocity = 0;
+let jumpPressed = false;
+const vrMoveSpeed = 3;
+const vrTurnSpeed = 2.2;
+const vrDeadzone = 0.16;
+const controllers = [];
 
-// HUD
+// Remove the prototype health bar; each living enemy receives its own bar.
+enemy.remove(enemyHealthBar);
+enemy.position.set(0, 0, -0.2);
+enemy.name = 'Training Raider';
+enemy.userData.isTrainingDummy = true;
+
+sword.name = 'Player Weapon';
+sword.position.set(-0.45, 1.05, -1.8);
+sword.rotation.z = Math.PI / 2;
+
+function selectWeapon(type) {
+  if (!weaponModels[type]) return;
+  selectedWeapon = type;
+  playerDamage = weaponStats[type].damage + playerStats.damageBonus;
+
+  for (const [name, model] of Object.entries(weaponModels)) {
+    model.visible = name === type;
+  }
+
+  if (weaponButtons) updateWeaponButtons();
+  if (messageEl) messageEl.textContent = `${type.toUpperCase()} selected`;
+}
+
+function equipEnemyWeapon(type, target) {
+  if (!target || !weaponModels[type]) return;
+
+  for (const child of [...target.children]) {
+    if (child.name === 'Enemy Weapon Pivot') target.remove(child);
+  }
+
+  const pivot = new THREE.Group();
+  pivot.name = 'Enemy Weapon Pivot';
+
+  const model = weaponModels[type].clone(true);
+  model.visible = true;
+
+  const gripOffsets = { sword: 0.72, axe: 0.58, spear: 0.55 };
+  model.position.y = -gripOffsets[type];
+  model.scale.setScalar(0.8);
+
+  pivot.add(model);
+  pivot.position.set(0.42, 1.05, 0.12);
+  target.add(pivot);
+
+  target.userData.weaponPivot = pivot;
+  target.userData.weaponType = type;
+  target.userData.weaponStats = enemyWeaponStats[type];
+}
+
+function makeHealthBar(target) {
+  for (const child of [...target.children]) {
+    if (child.name === 'Enemy Health Bar') target.remove(child);
+  }
+
+  const bar = new THREE.Group();
+  bar.name = 'Enemy Health Bar';
+  bar.position.set(0, 2.65, 0);
+
+  const bg = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.95, 0.13),
+    new THREE.MeshBasicMaterial({ color: 0x292929, side: THREE.DoubleSide, depthTest: false })
+  );
+
+  const fill = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.89, 0.085),
+    new THREE.MeshBasicMaterial({ color: 0x27cf54, side: THREE.DoubleSide, depthTest: false })
+  );
+
+  fill.position.z = 0.006;
+  bg.renderOrder = 20;
+  fill.renderOrder = 21;
+  bar.add(bg, fill);
+  target.add(bar);
+
+  target.userData.healthBar = bar;
+  target.userData.healthFill = fill;
+}
+
+function updateEnemyHealthBar(target) {
+  const fill = target.userData.healthFill;
+  if (!fill) return;
+
+  const ratio = THREE.MathUtils.clamp(
+    target.userData.health / target.userData.maxHealth,
+    0,
+    1
+  );
+
+  fill.scale.x = ratio;
+  fill.position.x = -0.445 * (1 - ratio);
+  fill.material.color.set(
+    ratio < 0.25 ? 0xe33b32 :
+    ratio < 0.55 ? 0xe6b83c :
+    0x27cf54
+  );
+}
+
+function addArena() {
+  const arenaFloor = new THREE.Mesh(
+    new THREE.CylinderGeometry(ARENA_RADIUS, ARENA_RADIUS, 0.45, 48),
+    new THREE.MeshStandardMaterial({ color: 0x62594c, roughness: 0.95 })
+  );
+
+  arenaFloor.position.set(ARENA_CENTER.x, -0.22, ARENA_CENTER.z);
+  arenaFloor.receiveShadow = true;
+  scene.add(arenaFloor);
+
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(ARENA_RADIUS - 0.15, 0.28, 10, 64),
+    new THREE.MeshStandardMaterial({ color: 0x8b754f, roughness: 0.7, metalness: 0.25 })
+  );
+
+  ring.rotation.x = Math.PI / 2;
+  ring.position.set(ARENA_CENTER.x, 0.05, ARENA_CENTER.z);
+  scene.add(ring);
+
+  for (let i = 0; i < 16; i++) {
+    const angle = (i / 16) * Math.PI * 2;
+    const x = ARENA_CENTER.x + Math.cos(angle) * (ARENA_RADIUS + 1.2);
+    const z = ARENA_CENTER.z + Math.sin(angle) * (ARENA_RADIUS + 1.2);
+
+    const pillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.48, 0.58, 5.5, 8),
+      new THREE.MeshStandardMaterial({ color: 0x514b43, roughness: 0.95 })
+    );
+
+    pillar.position.set(x, 2.75, z);
+    pillar.castShadow = true;
+    pillar.receiveShadow = true;
+    scene.add(pillar);
+
+    const cap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.68, 0.68, 0.22, 8),
+      new THREE.MeshStandardMaterial({ color: 0x8b754f, roughness: 0.8 })
+    );
+
+    cap.position.set(x, 5.55, z);
+    scene.add(cap);
+
+    const torchLight = new THREE.PointLight(0xffa64a, 4.5, 9);
+    torchLight.position.set(x, 4.9, z);
+    scene.add(torchLight);
+
+    const flame = new THREE.Mesh(
+      new THREE.SphereGeometry(0.12, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffa43c })
+    );
+
+    flame.position.set(x, 4.75, z);
+    scene.add(flame);
+  }
+
+  const arenaLight = new THREE.PointLight(0xffd49a, 18, 28);
+  arenaLight.position.set(ARENA_CENTER.x, 8, ARENA_CENTER.z);
+  scene.add(arenaLight);
+}
+
+addArena();
+
+// WEAPON RACK
+
+const weaponRack = new THREE.Group();
+weaponRack.position.set(3.7, 0, -3.4);
+scene.add(weaponRack);
+
+addBox('Weapon rack base', [0, 0.12, 0], [2.3, 0.24, 0.7], 0x38271b, weaponRack);
+addBox('Weapon rack back', [0, 1.0, -0.25], [2.3, 1.8, 0.18], 0x4b3422, weaponRack);
+addBox('Weapon rack top', [0, 1.95, -0.25], [2.45, 0.16, 0.38], 0x725033, weaponRack);
+
+const rackWeaponGroups = {};
+
+for (const [index, type] of ['sword', 'axe', 'spear'].entries()) {
+  const rackWeapon = weaponModels[type].clone(true);
+  rackWeapon.visible = true;
+  rackWeapon.position.set(-0.72 + index * 0.72, 1.0, 0.04);
+  rackWeapon.rotation.z = 0.12;
+  rackWeapon.scale.setScalar(0.78);
+  weaponRack.add(rackWeapon);
+  rackWeaponGroups[type] = rackWeapon;
+}
+
+// PORTAL
+
+const portal = new THREE.Group();
+portal.position.set(0, 0, 4.75);
+scene.add(portal);
+
+const portalMaterial = new THREE.MeshStandardMaterial({
+  color: 0x7651a8,
+  emissive: 0x32105c,
+  emissiveIntensity: 1.1,
+  roughness: 0.3
+});
+
+const portalLeft = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.1, 0.35), portalMaterial);
+portalLeft.position.set(-1.1, 1.55, 0);
+portal.add(portalLeft);
+
+const portalRight = portalLeft.clone();
+portalRight.position.x = 1.1;
+portal.add(portalRight);
+
+const portalTop = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.28, 0.35), portalMaterial);
+portalTop.position.set(0, 3.05, 0);
+portal.add(portalTop);
+
+const portalGlow = new THREE.Mesh(
+  new THREE.PlaneGeometry(1.9, 2.75),
+  new THREE.MeshBasicMaterial({
+    color: 0x7d36bd,
+    transparent: true,
+    opacity: 0.35,
+    side: THREE.DoubleSide
+  })
+);
+
+portalGlow.position.set(0, 1.55, -0.04);
+portal.add(portalGlow);
+
+// HUD AND MENUS
 
 const playerHealthEl = document.querySelector('#playerHealth');
 const messageEl = document.querySelector('#message');
 const helpEl = document.querySelector('#help');
-// VR PLAYER HEALTH DISPLAY
+const hud = document.querySelector('#hud');
+const enterButton = document.querySelector('#enter');
 
-const healthCanvas = document.createElement('canvas');
-healthCanvas.width = 512;
-healthCanvas.height = 128;
+const overlay = document.createElement('div');
+overlay.id = 'gameOverlay';
+overlay.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.82);z-index:2000;color:white;font-family:Arial,sans-serif;text-align:center;padding:20px;box-sizing:border-box;';
+document.body.appendChild(overlay);
+enterButton.style.zIndex = '3001';
 
-const healthContext = healthCanvas.getContext('2d');
+function makePanel(title, subtitle = '') {
+  overlay.innerHTML = '';
+  overlay.style.display = 'flex';
 
-const healthTexture = new THREE.CanvasTexture(healthCanvas);
+  const panel = document.createElement('div');
+  panel.style.cssText = 'width:min(560px,94vw);max-height:90vh;overflow:auto;background:linear-gradient(#332b22,#171513);border:2px solid #a98a58;border-radius:14px;padding:26px;box-shadow:0 12px 50px #000;';
+
+  const heading = document.createElement('h1');
+  heading.textContent = title;
+  heading.style.cssText = 'font-size:clamp(28px,5vw,44px);margin:0 0 10px;color:#e8c98f;letter-spacing:2px;';
+  panel.appendChild(heading);
+
+  if (subtitle) {
+    const sub = document.createElement('p');
+    sub.textContent = subtitle;
+    sub.style.cssText = 'line-height:1.5;color:#ddd;margin:0 0 20px;';
+    panel.appendChild(sub);
+  }
+
+  overlay.appendChild(panel);
+  return panel;
+}
+
+function addMenuButton(parent, label, onClick) {
+  const button = document.createElement('button');
+  button.textContent = label;
+  button.style.cssText = 'display:block;width:100%;margin:10px 0;padding:14px 18px;border:1px solid #c5a36b;border-radius:8px;background:#51412e;color:white;font-size:17px;font-weight:bold;cursor:pointer;';
+  button.addEventListener('click', onClick);
+  parent.appendChild(button);
+  return button;
+}
+
+let weaponButtons = null;
+
+function updateWeaponButtons() {
+  if (!weaponButtons) return;
+
+  for (const [type, button] of Object.entries(weaponButtons)) {
+    button.style.background = type === selectedWeapon ? '#8a6636' : '#51412e';
+  }
+}
+
+function showMainMenu() {
+  gameState = 'menu';
+
+  const panel = makePanel(
+    'DUNGEON 50',
+    'Choose your difficulty. Your run will begin in the weapons room.'
+  );
+
+  addMenuButton(panel, 'EASY', () => startRun('easy'));
+  addMenuButton(panel, 'MEDIUM', () => startRun('medium'));
+  addMenuButton(panel, 'HARD', () => startRun('hard'));
+
+  const note = document.createElement('p');
+  note.textContent = 'No saves. If you die, your run ends.';
+  note.style.cssText = 'color:#bdb4a6;font-size:13px;margin-top:18px;';
+  panel.appendChild(note);
+}
+
+function showTrainingMenu() {
+  gameState = 'training';
+
+  const panel = makePanel(
+    'WEAPONS ROOM',
+    'Choose a weapon, then defeat the stationary training raider to enter the Colosseum.'
+  );
+
+  const weaponRow = document.createElement('div');
+  weaponRow.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:8px;';
+
+  weaponButtons = {};
+
+  for (const type of ['sword', 'axe', 'spear']) {
+    const button = addMenuButton(
+      weaponRow,
+      `${type.toUpperCase()}\n${weaponStats[type].damage} DAMAGE`,
+      () => selectWeapon(type)
+    );
+
+    button.style.whiteSpace = 'pre-line';
+    weaponButtons[type] = button;
+  }
+
+  panel.appendChild(weaponRow);
+  updateWeaponButtons();
+
+  const instructions = document.createElement('p');
+  instructions.textContent = 'Desktop: press 1, 2 or 3 to change weapon. Pick up with E and swing to attack. In VR, use the grip to pick up the weapon.';
+  instructions.style.cssText = 'color:#ddd;line-height:1.5;font-size:14px;margin:18px 0 0;';
+  panel.appendChild(instructions);
+
+  addMenuButton(panel, 'CONTINUE TRAINING', () => {
+    overlay.style.display = 'none';
+  });
+}
+
+function showUpgradeMenu() {
+  gameState = 'upgrade';
+
+  const panel = makePanel(
+    'BOSS DEFEATED',
+    'Choose one permanent upgrade. Enemies will grow stronger in the same category.'
+  );
+
+  addMenuButton(panel, '+15 MAXIMUM HEALTH', () => chooseUpgrade('health'));
+  addMenuButton(panel, '+15 PLAYER DAMAGE', () => chooseUpgrade('damage'));
+}
+
+function showDeathScreen() {
+  gameState = 'dead';
+
+  const panel = makePanel('YOU DIED', 'Your run has ended.');
+
+  const stats = document.createElement('p');
+  stats.style.cssText = 'font-size:18px;line-height:1.8;color:#eee;';
+  stats.textContent = `Enemies killed: ${playerStats.enemiesKilled}\nRounds completed: ${playerStats.roundsCompleted}`;
+  stats.style.whiteSpace = 'pre-line';
+  panel.appendChild(stats);
+
+  addMenuButton(panel, 'RETURN TO WEAPONS ROOM', () => resetToTraining());
+}
+
+function updateHUD() {
+  playerHealthEl.textContent = `Player health: ${Math.ceil(playerHealth)} / ${playerStats.maxHealth}`;
+
+  if (vrHealthContext) {
+    vrHealthContext.clearRect(0, 0, 512, 128);
+    vrHealthContext.fillStyle = 'rgba(15,15,15,.86)';
+    vrHealthContext.fillRect(0, 0, 512, 128);
+    vrHealthContext.fillStyle = '#fff';
+    vrHealthContext.font = 'bold 44px Arial';
+    vrHealthContext.textAlign = 'center';
+    vrHealthContext.textBaseline = 'middle';
+    vrHealthContext.fillText(`HEALTH ${Math.ceil(playerHealth)} / ${playerStats.maxHealth}`, 256, 64);
+    vrHealthTexture.needsUpdate = true;
+  }
+}
+
+const vrHealthCanvas = document.createElement('canvas');
+vrHealthCanvas.width = 512;
+vrHealthCanvas.height = 128;
+const vrHealthContext = vrHealthCanvas.getContext('2d');
+const vrHealthTexture = new THREE.CanvasTexture(vrHealthCanvas);
 
 const vrHealthDisplay = new THREE.Mesh(
-  new THREE.PlaneGeometry(0.8, 0.2),
+  new THREE.PlaneGeometry(0.82, 0.2),
   new THREE.MeshBasicMaterial({
-    map: healthTexture,
+    map: vrHealthTexture,
     transparent: true,
     depthTest: false
   })
@@ -485,80 +1075,404 @@ const vrHealthDisplay = new THREE.Mesh(
 
 vrHealthDisplay.position.set(0, -0.4, -1.2);
 vrHealthDisplay.renderOrder = 999;
-
 camera.add(vrHealthDisplay);
 
-function updateVRHealth() {
-  healthContext.clearRect(0, 0, 512, 128);
-
-  healthContext.fillStyle = 'rgba(15, 15, 15, 0.85)';
-  healthContext.fillRect(0, 0, 512, 128);
-
-  healthContext.fillStyle = 'white';
-  healthContext.font = 'bold 48px Arial';
-  healthContext.textAlign = 'center';
-  healthContext.textBaseline = 'middle';
-
-  healthContext.fillText(
-    `PLAYER HEALTH: ${Math.ceil(playerHealth)}`,
-    256,
-    64
-  );
-
-  healthTexture.needsUpdate = true;
+function setMessage(text) {
+  messageEl.textContent = text;
 }
 
-function updateHud() {
-  playerHealthEl.textContent = `Player health: ${Math.ceil(playerHealth)}`;
-    updateVRHealth();
+function resetEnemyAttack(target) {
+  target.userData.attackActive = false;
+  target.userData.attackTimer = 0;
+  target.userData.attackHasHit = false;
+  target.userData.clashRecovery = 0;
 
-  const healthPercent = Math.max(0, enemyHealth / 100);
+  if (target.userData.weaponPivot) {
+    target.userData.weaponPivot.rotation.set(0, 0, 0);
+    target.userData.weaponPivot.position.z = 0.12;
+  }
+}
 
-  healthBarFill.scale.x = healthPercent;
-  healthBarFill.position.x = -0.43 * (1 - healthPercent);
+function createEnemy({ boss = false, index = 0, position }) {
+  const foe = enemy.clone(true);
+
+  foe.name = boss ? 'Colosseum Champion' : `Raider ${nextEnemyId}`;
+  foe.userData.isTrainingDummy = false;
+  foe.userData.id = nextEnemyId++;
+  foe.userData.isBoss = boss;
+  foe.userData.alive = true;
+  foe.userData.maxHealth = (enemyBaseHealth + enemyHealthBonus) * (boss ? 2 : 1);
+  foe.userData.health = foe.userData.maxHealth;
+  foe.userData.baseDamage = (enemyBaseDamage + enemyDamageBonus) * (boss ? 2 : 1);
+  foe.userData.nextAttack = performance.now() / 1000 + 1.1 + Math.random() * 0.8;
+  foe.userData.attackDuration = 0.65;
+  foe.userData.attackActive = false;
+  foe.userData.attackTimer = 0;
+  foe.userData.attackHasHit = false;
+  foe.userData.clashRecovery = 0;
+  foe.userData.lastDamageTime = 0;
+  foe.scale.setScalar(boss ? 1.18 : 1);
+  foe.position.copy(position);
+  foe.rotation.set(0, 0, 0);
+
+  for (const child of [...foe.children]) {
+    if (child.name === 'Enemy Weapon Pivot') foe.remove(child);
+  }
+
+  const enemyWeaponChoices = ['sword', 'axe', 'spear'].filter(type => type !== selectedWeapon);
+  const weaponType = enemyWeaponChoices[index % enemyWeaponChoices.length];
+
+  equipEnemyWeapon(weaponType, foe);
+  makeHealthBar(foe);
+  scene.add(foe);
+  activeEnemies.push(foe);
+
+  return foe;
+}
+
+function clearActiveEnemies() {
+  for (const foe of activeEnemies) scene.remove(foe);
+  activeEnemies = [];
+}
+
+function setPlayerPosition(x, z) {
+  player.position.set(x, 0, z);
+}
+
+function startRun(selectedDifficulty) {
+  setArenaAmbience(false);
+  difficulty = selectedDifficulty;
+
+  const settings = difficultySettings[difficulty];
+
+  try {
+    audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+    audioContext.resume();
+  } catch (_) {
+    // Audio is optional.
+  }
+
+  playerStats.maxHealth = settings.playerHealth;
+  playerStats.damageBonus = 0;
+  playerStats.enemiesKilled = 0;
+  playerStats.roundsCompleted = 0;
+
+  playerHealth = playerStats.maxHealth;
+  playerDamage = weaponStats[selectedWeapon].damage;
+
+  enemyBaseDamage = settings.enemyDamage;
+  enemyHealthBonus = settings.enemyHealthBonus;
+  enemyDamageBonus = 0;
+  enemyBaseHealth = 100;
+
+  enemiesPerWave = settings.enemies;
+
+  currentRound = 1;
+  currentWave = 1;
+  wavesThisRound = 1;
+
+  clearActiveEnemies();
+  scene.add(enemy);
+
+  enemy.position.set(0, 0, -0.2);
+  enemy.visible = true;
+  enemy.userData.health = 100;
+  enemy.userData.maxHealth = 100;
+  enemy.userData.alive = true;
+  enemy.userData.isTrainingDummy = true;
+  enemy.userData.weaponPivot = null;
+
+  equipEnemyWeapon('sword', enemy);
+  makeHealthBar(enemy);
+
+  setPlayerPosition(0, 0, -2.5);
+  player.rotation.set(0, 0, 0);
+
+  playerHealth = playerStats.maxHealth;
+  updateHUD();
+
+  showTrainingMenu();
+  setMessage(`${difficulty.toUpperCase()} MODE - DEFEAT THE TRAINING RAIDER`);
+}
+
+function beginColosseum() {
+  setArenaAmbience(true);
+  scene.remove(enemy);
+  clearActiveEnemies();
+
+  setPlayerPosition(ARENA_CENTER.x, ARENA_CENTER.z + 5.5);
+  player.rotation.y = Math.PI;
+
+  gameState = 'arena';
+  currentRound = 1;
+  currentWave = 1;
+  wavesThisRound = 1;
+
+  startWave();
+  overlay.style.display = 'none';
+
+  helpEl.textContent = 'Desktop: WASD move · Mouse look · E pick up/drop · 1/2/3 weapon. VR: left stick move · right stick turn · A jump · grip pick up/drop.';
+}
+
+function startWave() {
+  clearActiveEnemies();
+  gameState = 'arena';
+
+  const bossRound = currentRound % 10 === 0;
+  const count = bossRound ? 1 : enemiesPerWave;
+  const spawnRadius = bossRound ? 6 : 5.5;
+
+  for (let i = 0; i < count; i++) {
+    const angle = (Math.PI * 2 * i / count) + Math.PI / 4;
+
+    const pos = new THREE.Vector3(
+      ARENA_CENTER.x + Math.cos(angle) * spawnRadius,
+      0,
+      ARENA_CENTER.z + Math.sin(angle) * spawnRadius
+    );
+
+    createEnemy({
+      boss: bossRound,
+      index: i,
+      position: pos
+    });
+  }
+
+  setMessage(
+    bossRound
+      ? `ROUND ${currentRound} - BOSS`
+      : `ROUND ${currentRound} - WAVE ${currentWave}/${wavesThisRound}`
+  );
+}
+
+function finishWave() {
+  if (gameState !== 'arena') return;
+
+  playerHealth = Math.min(playerStats.maxHealth, playerHealth + 50);
+  updateHUD();
+
+  if (currentWave < wavesThisRound) {
+    currentWave++;
+    transitionTimer = 2.0;
+    setMessage('WAVE CLEARED - +50 HEALTH. NEXT WAVE IN A MOMENT.');
+  } else {
+    playerHealth = playerStats.maxHealth;
+    updateHUD();
+
+    playerStats.roundsCompleted++;
+
+    if (currentRound % 10 === 0) {
+      showUpgradeMenu();
+      setMessage('BOSS DEFEATED - CHOOSE YOUR UPGRADE');
+    } else {
+      currentRound++;
+      wavesThisRound = currentRound % 10;
+      currentWave = 1;
+      transitionTimer = 10;
+
+      setMessage(
+        `ROUND COMPLETE - FULL HEALTH RESTORED. 10-SECOND BREAK BEFORE ROUND ${currentRound}.`
+      );
+    }
+  }
+}
+
+function chooseUpgrade(type) {
+  if (gameState !== 'upgrade') return;
+
+  if (type === 'health') {
+    playerStats.maxHealth += 15;
+    playerHealth = playerStats.maxHealth;
+    enemyHealthBonus += 5;
+  } else {
+    playerStats.damageBonus += 15;
+    playerDamage = weaponStats[selectedWeapon].damage + playerStats.damageBonus;
+    enemyDamageBonus += 5;
+  }
+
+  enemiesPerWave += 2;
+
+  currentRound = 1;
+  currentWave = 1;
+  wavesThisRound = 1;
+
+  updateHUD();
+
+  setPlayerPosition(ARENA_CENTER.x, ARENA_CENTER.z + 5.5);
+  player.rotation.y = Math.PI;
+
+  transitionTimer = 10;
+  gameState = 'arena';
+  overlay.style.display = 'none';
+
+  setMessage(
+    type === 'health'
+      ? 'MAX HEALTH +15. ENEMIES GAIN +5 HEALTH.'
+      : 'DAMAGE +15. ENEMIES GAIN +5 DAMAGE.'
+  );
 }
 
 function damagePlayer(amount) {
-  if (playerHealth <= 0) return;
+  if (playerHealth <= 0 || gameState !== 'arena') return;
 
   playerHealth = Math.max(0, playerHealth - amount);
+  updateHUD();
 
   if (playerHealth <= 0) {
-    messageEl.textContent = 'You have been defeated. Refresh to try again.';
+    clearActiveEnemies();
+    showDeathScreen();
   }
-
-  updateHud();
 }
 
+function damageEnemy(target, amount) {
+  if (!target || !target.userData.alive) return;
 
-function damageEnemy(amount) {
-  if (!enemyAlive) return;
+  target.userData.health = Math.max(0, target.userData.health - amount);
+  updateEnemyHealthBar(target);
 
-  enemyHealth = Math.max(0, enemyHealth - amount);
+  if (target.userData.health <= 0) {
+    target.userData.alive = false;
+    scene.remove(target);
+    activeEnemies = activeEnemies.filter(item => item !== target);
+    playerStats.enemiesKilled++;
 
-  if (enemyHealth <= 0) {
-    enemyAlive = false;
-    scene.remove(enemy);
-    regenerateAfterRound();
-    messageEl.textContent = 'Training raider defeated! +50 health restored.';
-  } else {
-    messageEl.textContent = 'Hit!';
+    if (activeEnemies.length === 0) finishWave();
   }
-
-  updateHud();
 }
 
+function damageTrainingDummy(amount) {
+  if (gameState !== 'training' || !enemy.userData.alive) return;
 
-// SWORD POSITION
+  enemy.userData.health = Math.max(0, enemy.userData.health - amount);
+  updateEnemyHealthBar(enemy);
 
-function getSwordTipWorld() {
+  if (enemy.userData.health <= 0) {
+    enemy.userData.alive = false;
+    playerStats.enemiesKilled++;
+    enemy.visible = false;
+    gameState = 'transition';
+    transitionTimer = 2.5;
+    setMessage('TRAINING COMPLETE - ENTERING THE COLOSSEUM');
+  }
+}
+
+function resetToTraining() {
+  startRun(difficulty);
+}
+
+function getPlayerWeaponSegment() {
   sword.updateMatrixWorld(true);
-  return sword.localToWorld(new THREE.Vector3(0, -0.62, 0));
+
+  const grip = sword.localToWorld(new THREE.Vector3(0, 0.42, 0));
+  const tipLength =
+    selectedWeapon === 'spear' ? -1.25 :
+    selectedWeapon === 'axe' ? -0.72 :
+    -0.62;
+
+  const tip = sword.localToWorld(new THREE.Vector3(0, tipLength, 0));
+
+  return { start: grip, end: tip };
 }
 
-function grabSword(holder) {
+function getEnemyWeaponSegment(foe) {
+  const pivot = foe.userData.weaponPivot;
+  if (!pivot) return null;
+
+  foe.updateMatrixWorld(true);
+  pivot.updateMatrixWorld(true);
+
+  const offset = {
+    sword: 0.72,
+    axe: 0.58,
+    spear: 0.55
+  }[foe.userData.weaponType] || 0.72;
+
+  const start = pivot.localToWorld(new THREE.Vector3(0, 0.45 - offset, 0));
+  const end = pivot.localToWorld(new THREE.Vector3(0, -0.65 - offset, 0));
+
+  if (foe.userData.weaponType === 'spear') {
+    end.add(
+      new THREE.Vector3(0, -0.4, 0).applyQuaternion(
+        pivot.getWorldQuaternion(new THREE.Quaternion())
+      )
+    );
+  }
+
+  return { start, end };
+}
+
+function segmentDistance(p1, q1, p2, q2) {
+  const d1 = q1.clone().sub(p1);
+  const d2 = q2.clone().sub(p2);
+  const r = p1.clone().sub(p2);
+
+  const a = d1.dot(d1);
+  const e = d2.dot(d2);
+  const f = d2.dot(r);
+
+  let s = 0;
+  let t = 0;
+
+  if (a <= 1e-7 && e <= 1e-7) return p1.distanceTo(p2);
+
+  if (a <= 1e-7) {
+    t = THREE.MathUtils.clamp(f / e, 0, 1);
+  } else {
+    const c = d1.dot(r);
+
+    if (e <= 1e-7) {
+      s = THREE.MathUtils.clamp(-c / a, 0, 1);
+    } else {
+      const b = d1.dot(d2);
+      const denom = a * e - b * b;
+
+      if (Math.abs(denom) > 1e-7) {
+        s = THREE.MathUtils.clamp((b * f - c * e) / denom, 0, 1);
+      }
+
+      t = (b * s + f) / e;
+
+      if (t < 0) {
+        t = 0;
+        s = THREE.MathUtils.clamp(-c / a, 0, 1);
+      } else if (t > 1) {
+        t = 1;
+        s = THREE.MathUtils.clamp((b - c) / a, 0, 1);
+      }
+    }
+  }
+
+  return p1.clone().addScaledVector(d1, s).distanceTo(
+    p2.clone().addScaledVector(d2, t)
+  );
+}
+
+function playerBlocksEnemy(foe) {
+  if (!heldBy) return false;
+
+  const playerSegment = getPlayerWeaponSegment();
+  const enemySegment = getEnemyWeaponSegment(foe);
+
+  if (!enemySegment) return false;
+
+  const blockRadius = 0.13 * weaponStats[selectedWeapon].blockStrength + 0.045;
+
+  return segmentDistance(
+    playerSegment.start,
+    playerSegment.end,
+    enemySegment.start,
+    enemySegment.end
+  ) < blockRadius;
+}
+
+function getWeaponTipWorld() {
+  return getPlayerWeaponSegment().end;
+}
+
+function grabWeapon(holder) {
   heldBy = holder;
   desktopHeld = false;
+  swordIsFlying = false;
 
   if (sword.parent) sword.parent.remove(sword);
 
@@ -566,133 +1480,91 @@ function grabSword(holder) {
   sword.position.set(0, 0, -0.72);
   sword.rotation.set(Math.PI / 2, 0, 0);
 
-  previousTip.copy(getSwordTipWorld());
+  previousWeaponTip.copy(getWeaponTipWorld());
   previousTipReady = true;
 
-  messageEl.textContent = 'Sword picked up';
+  setMessage(`${selectedWeapon.toUpperCase()} PICKED UP`);
 }
 
-function dropSword() {
+function dropWeapon() {
   if (!heldBy || heldBy === 'desktop') return;
 
-  const worldPosition = sword.getWorldPosition(new THREE.Vector3());
-  const worldQuaternion = sword.getWorldQuaternion(new THREE.Quaternion());
+  const worldPos = sword.getWorldPosition(new THREE.Vector3());
+  const worldQuat = sword.getWorldQuaternion(new THREE.Quaternion());
 
   heldBy.remove(sword);
   scene.add(sword);
 
-  sword.position.copy(worldPosition);
-  sword.quaternion.copy(worldQuaternion);
+  sword.position.copy(worldPos);
+  sword.quaternion.copy(worldQuat);
 
   heldBy = null;
   previousTipReady = false;
 
-  messageEl.textContent = 'Sword dropped';
+  setMessage('WEAPON DROPPED');
 }
 
-function toggleDesktopSword() {
+function toggleDesktopWeapon() {
   if (desktopHeld) {
     desktopHeld = false;
     heldBy = null;
 
-    const forward = new THREE.Vector3(0, 0, -1)
-      .applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+    const q = camera.getWorldQuaternion(new THREE.Quaternion());
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(q);
 
-    sword.position.copy(camera.getWorldPosition(new THREE.Vector3()))
-      .addScaledVector(forward, 0.9);
-
+    sword.position.copy(camera.getWorldPosition(new THREE.Vector3())).addScaledVector(forward, 0.9);
     sword.position.y -= 0.25;
-    sword.quaternion.copy(camera.getWorldQuaternion(new THREE.Quaternion()));
+    sword.quaternion.copy(q);
 
-    messageEl.textContent = 'Sword dropped';
     previousTipReady = false;
+    setMessage('WEAPON DROPPED');
     return;
   }
 
-  const cameraPosition = camera.getWorldPosition(new THREE.Vector3());
-  const swordPosition = sword.getWorldPosition(new THREE.Vector3());
+  const camPos = camera.getWorldPosition(new THREE.Vector3());
+  const weaponPos = sword.getWorldPosition(new THREE.Vector3());
 
-  if (swordPosition.distanceTo(cameraPosition) < 2.5) {
+  if (weaponPos.distanceTo(camPos) < 2.6) {
     desktopHeld = true;
     heldBy = 'desktop';
-
-    messageEl.textContent = 'Sword picked up';
-    previousTip.copy(getSwordTipWorld());
+    previousWeaponTip.copy(getWeaponTipWorld());
     previousTipReady = true;
+    setMessage(`${selectedWeapon.toUpperCase()} PICKED UP`);
   } else {
-    messageEl.textContent = 'Move closer to the sword, then press E';
+    setMessage('MOVE CLOSER TO THE WEAPON AND PRESS E');
   }
 }
 
-// DESKTOP CONTROLS
-
-window.addEventListener('keydown', (event) => {
-  keys[event.code] = true;
-
-  if (event.code === 'KeyE' && !event.repeat) {
-    toggleDesktopSword();
-  }
-});
-
-window.addEventListener('keyup', (event) => {
-  keys[event.code] = false;
-});
-
-canvas.addEventListener('click', () => {
-  if (!renderer.xr.isPresenting && canvas.requestPointerLock) {
-    canvas.requestPointerLock();
-  }
-});
-
-document.addEventListener('pointerlockchange', () => {
-  pointerLocked = document.pointerLockElement === canvas;
-});
-
-document.addEventListener('mousemove', (event) => {
-  if (pointerLocked && !renderer.xr.isPresenting) {
-    yaw -= event.movementX * 0.002;
-    pitch -= event.movementY * 0.002;
-    pitch = THREE.MathUtils.clamp(pitch, -1.2, 1.2);
-    camera.rotation.set(pitch, yaw, 0, 'YXZ');
-  }
-});
-
-// VR CONTROLLERS
-
-const controllers = [];
-
-let swordIsFlying = false;
-const thrownSwordVelocity = new THREE.Vector3();
-const thrownSwordSpin = new THREE.Vector3();
-
-function throwSword(holder) {
-  const worldPosition = sword.getWorldPosition(new THREE.Vector3());
-  const worldQuaternion = sword.getWorldQuaternion(new THREE.Quaternion());
+function throwWeapon(holder) {
+  const worldPos = sword.getWorldPosition(new THREE.Vector3());
+  const worldQuat = sword.getWorldQuaternion(new THREE.Quaternion());
 
   holder.remove(sword);
   scene.add(sword);
 
-  sword.position.copy(worldPosition);
-  sword.quaternion.copy(worldQuaternion);
+  sword.position.copy(worldPos);
+  sword.quaternion.copy(worldQuat);
 
-  thrownSwordVelocity.copy(holder.userData.velocity || new THREE.Vector3());
-  thrownSwordVelocity.multiplyScalar(1.5);
-  thrownSwordSpin.set(
-  thrownSwordVelocity.z * 2,
-  thrownSwordVelocity.x * 2,
-  thrownSwordVelocity.y * 2
-);
+  thrownSwordVelocity.copy(holder.userData.velocity || new THREE.Vector3()).multiplyScalar(1.5);
 
   if (thrownSwordVelocity.length() > 14) {
     thrownSwordVelocity.setLength(14);
   }
 
+  thrownSwordSpin.set(
+    thrownSwordVelocity.z * 2,
+    thrownSwordVelocity.x * 2,
+    thrownSwordVelocity.y * 2
+  );
+
   heldBy = null;
   previousTipReady = false;
   swordIsFlying = true;
 
-  messageEl.textContent = 'Sword thrown!';
+  setMessage('WEAPON THROWN');
 }
+
+// CONTROLLER SETUP
 
 for (let i = 0; i < 2; i++) {
   const controller = renderer.xr.getController(i);
@@ -706,50 +1578,84 @@ for (let i = 0; i < 2; i++) {
   grip.userData.velocity = new THREE.Vector3();
   grip.userData.hasLastPosition = false;
 
-  const handMarker = new THREE.Mesh(
+  const marker = new THREE.Mesh(
     new THREE.SphereGeometry(0.055, 12, 8),
     new THREE.MeshStandardMaterial({
       color: i === 0 ? 0x5a91c9 : 0x9b6ac7
     })
   );
 
-  grip.add(handMarker);
+  grip.add(marker);
   controller.userData.grip = grip;
 
-  controller.addEventListener('connected', (event) => {
+  controller.addEventListener('connected', event => {
     controller.userData.inputSource = event.data;
   });
 
   controller.addEventListener('squeezestart', () => {
-  if (heldBy === grip) {
-    dropSword();
-    return;
-  }
-
-  if (!heldBy) {
-    swordIsFlying = false;
-    thrownSwordVelocity.set(0, 0, 0);
-    thrownSwordSpin.set(0, 0, 0);
-    grabSword(grip);
-  }
-});
+    if (heldBy === grip) {
+      if (grip.userData.velocity.length() > 4.5) {
+        throwWeapon(grip);
+      } else {
+        dropWeapon();
+      }
+    } else if (!heldBy) {
+      grabWeapon(grip);
+    }
+  });
 }
 
-// VR MOVEMENT SETTINGS
+// DESKTOP CONTROLS
 
-const vrMoveSpeed = 3;
-const vrTurnSpeed = 2.2;
-const vrDeadzone = 0.16;
+window.addEventListener('keydown', event => {
+  keys[event.code] = true;
 
-let jumpVelocity = 0;
-let jumpPressed = false;
+  if (event.repeat) return;
 
-// ENTER VR
+  if (event.code === 'KeyE') toggleDesktopWeapon();
+  if (event.code === 'Digit1') selectWeapon('sword');
+  if (event.code === 'Digit2') selectWeapon('axe');
+  if (event.code === 'Digit3') selectWeapon('spear');
+});
 
-document.querySelector('#enter').addEventListener('click', async () => {
+window.addEventListener('keyup', event => {
+  keys[event.code] = false;
+});
+
+canvas.addEventListener('click', () => {
+  if (
+    !renderer.xr.isPresenting &&
+    canvas.requestPointerLock &&
+    gameState !== 'menu' &&
+    gameState !== 'upgrade' &&
+    gameState !== 'dead'
+  ) {
+    canvas.requestPointerLock();
+  }
+});
+
+document.addEventListener('pointerlockchange', () => {
+  pointerLocked = document.pointerLockElement === canvas;
+});
+
+document.addEventListener('mousemove', event => {
+  if (!pointerLocked || renderer.xr.isPresenting) return;
+
+  yaw -= event.movementX * 0.002;
+  pitch = THREE.MathUtils.clamp(
+    pitch - event.movementY * 0.002,
+    -1.2,
+    1.2
+  );
+
+  camera.rotation.set(pitch, yaw, 0, 'YXZ');
+});
+
+// ENTER VR BUTTON
+
+enterButton.addEventListener('click', async () => {
   if (!navigator.xr) {
-    messageEl.textContent =
-      'WebXR is unavailable here. Open this page in Quest Browser over HTTPS.';
+    setMessage('WEBXR IS UNAVAILABLE. OPEN THIS PAGE IN QUEST BROWSER OVER HTTPS.');
     return;
   }
 
@@ -757,27 +1663,309 @@ document.querySelector('#enter').addEventListener('click', async () => {
     const supported = await navigator.xr.isSessionSupported('immersive-vr');
 
     if (!supported) {
-      messageEl.textContent = 'Immersive VR is not supported by this browser.';
+      setMessage('IMMERSIVE VR IS NOT SUPPORTED BY THIS BROWSER.');
       return;
     }
 
     const session = await navigator.xr.requestSession('immersive-vr', {
-      optionalFeatures: ['local-floor', 'bounded-floor']
+      optionalFeatures: ['local-floor', 'bounded-floor', 'dom-overlay'],
+      domOverlay: { root: document.body }
     });
 
     await renderer.xr.setSession(session);
 
-    helpEl.textContent =
-  'VR: Left stick move | Right stick turn | A jump | Grip to pick up or drop sword | Swing to attack';
-
+    helpEl.textContent = 'VR: Left stick move · Right stick turn · A jump · Grip pick up/drop · Swing to attack';
   } catch (error) {
-    messageEl.textContent = `Could not start VR: ${error.message}`;
+    setMessage(`COULD NOT START VR: ${error.message}`);
   }
 });
 
-// SWORD COLLISION DETECTION
+function updatePlayerMovement(dt) {
+  if (!renderer.xr.isPresenting) {
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(
+      camera.getWorldQuaternion(new THREE.Quaternion())
+    );
 
-const clock = new THREE.Clock();
+    forward.y = 0;
+    forward.normalize();
+
+    const right = new THREE.Vector3()
+      .crossVectors(forward, new THREE.Vector3(0, 1, 0))
+      .negate();
+
+    const movement = new THREE.Vector3();
+
+    if (keys.KeyW) movement.add(forward);
+    if (keys.KeyS) movement.sub(forward);
+    if (keys.KeyD) movement.add(right);
+    if (keys.KeyA) movement.sub(right);
+
+    if (movement.lengthSq()) {
+      player.position.addScaledVector(movement.normalize(), 3 * dt);
+    }
+  } else {
+    let leftX = 0;
+    let leftY = 0;
+    let rightX = 0;
+    let jumpButton = false;
+
+    for (const controller of controllers) {
+      const input = controller.userData.inputSource;
+      if (!input?.gamepad) continue;
+
+      const axes = input.gamepad.axes;
+      const sx = axes.length >= 4 ? axes[2] : axes[0];
+      const sy = axes.length >= 4 ? axes[3] : axes[1];
+
+      if (input.handedness === 'left') {
+        leftX = sx || 0;
+        leftY = sy || 0;
+      }
+
+      if (input.handedness === 'right') {
+        rightX = sx || 0;
+        const buttons = input.gamepad.buttons;
+        jumpButton = !!((buttons[4] || buttons[3])?.pressed);
+      }
+    }
+
+    const movement = new THREE.Vector3(leftX, 0, leftY);
+
+    if (movement.length() >= vrDeadzone) {
+      movement.normalize().applyAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        player.rotation.y
+      );
+
+      player.position.addScaledVector(movement, vrMoveSpeed * dt);
+    }
+
+    if (Math.abs(rightX) > vrDeadzone) {
+      player.rotation.y -= rightX * vrTurnSpeed * dt;
+    }
+
+    if (jumpButton && !jumpPressed && player.position.y <= 0.001) {
+      jumpVelocity = 4.5;
+    }
+
+    jumpPressed = jumpButton;
+
+    if (player.position.y > 0 || jumpVelocity > 0) {
+      jumpVelocity -= 12 * dt;
+      player.position.y = Math.max(0, player.position.y + jumpVelocity * dt);
+
+      if (player.position.y === 0) jumpVelocity = 0;
+    }
+  }
+
+  if (gameState === 'arena') {
+    const dx = player.position.x - ARENA_CENTER.x;
+    const dz = player.position.z - ARENA_CENTER.z;
+    const distance = Math.hypot(dx, dz);
+
+    if (distance > ARENA_RADIUS - 0.65) {
+      const scale = (ARENA_RADIUS - 0.65) / distance;
+      player.position.x = ARENA_CENTER.x + dx * scale;
+      player.position.z = ARENA_CENTER.z + dz * scale;
+    }
+  } else {
+    player.position.x = THREE.MathUtils.clamp(player.position.x, -5.2, 5.2);
+    player.position.z = THREE.MathUtils.clamp(player.position.z, -5.2, 5.2);
+  }
+}
+
+function animateEnemyWeapon(foe, dt, now, distance) {
+  const pivot = foe.userData.weaponPivot;
+  if (!pivot) return;
+
+  const stats = foe.userData.weaponStats;
+
+  if (foe.userData.clashRecovery > 0) {
+    foe.userData.clashRecovery = Math.max(0, foe.userData.clashRecovery - dt);
+    pivot.rotation.z = 0.55 * (foe.userData.clashRecovery / 0.22);
+  }
+
+  if (
+    !foe.userData.attackActive &&
+    now >= foe.userData.nextAttack &&
+    distance <= stats.reach + 0.4
+  ) {
+    foe.userData.attackActive = true;
+    foe.userData.attackTimer = 0;
+    foe.userData.attackHasHit = false;
+    foe.userData.nextAttack = now + 1.6 / stats.attackSpeed;
+  }
+
+  if (!foe.userData.attackActive) return;
+
+  foe.userData.attackTimer += dt * stats.attackSpeed;
+
+  const progress = foe.userData.attackTimer / foe.userData.attackDuration;
+  const type = foe.userData.weaponType;
+
+  if (type === 'sword') {
+    if (progress < 0.35) {
+      pivot.rotation.z = -0.9 * progress / 0.35;
+    } else if (progress < 0.65) {
+      pivot.rotation.z = -0.9 + ((progress - 0.35) / 0.3) * 1.8;
+    } else {
+      pivot.rotation.z = 0.9 * (1 - (progress - 0.65) / 0.35);
+    }
+  } else if (type === 'axe') {
+    if (progress < 0.4) {
+      pivot.rotation.z = -1.2 * progress / 0.4;
+    } else if (progress < 0.7) {
+      pivot.rotation.z = -1.2 + ((progress - 0.4) / 0.3) * 2.0;
+    } else {
+      pivot.rotation.z = 0.8 * (1 - (progress - 0.7) / 0.3);
+    }
+  } else {
+    if (progress < 0.3) {
+      pivot.rotation.x = -0.15 * progress / 0.3;
+    } else if (progress < 0.6) {
+      const thrust = (progress - 0.3) / 0.3;
+      pivot.rotation.x = -0.15 + thrust * 0.3;
+      pivot.position.z = 0.12 + thrust * 0.5;
+    } else {
+      const recovery = (progress - 0.6) / 0.4;
+      pivot.rotation.x = 0.15 * (1 - recovery);
+      pivot.position.z = 0.62 - recovery * 0.5;
+    }
+  }
+
+  if (
+    progress >= 0.35 &&
+    progress <= 0.85 &&
+    !foe.userData.attackHasHit
+  ) {
+    if (playerBlocksEnemy(foe)) {
+      foe.userData.attackHasHit = true;
+      foe.userData.attackActive = false;
+      foe.userData.clashRecovery = 0.22;
+
+      pivot.rotation.set(0, 0, 0);
+      pivot.position.z = 0.12;
+
+      playClashSound();
+      setMessage('WEAPON CLASH - ATTACK BLOCKED');
+    } else if (progress >= 0.45 && progress <= 0.68) {
+      const playerPos = camera.getWorldPosition(new THREE.Vector3());
+      const foePos = foe.position.clone();
+
+      if (playerPos.distanceTo(foePos) <= stats.reach + 1.1) {
+        damagePlayer(foe.userData.baseDamage * stats.damageMultiplier);
+      }
+
+      foe.userData.attackHasHit = true;
+    }
+  }
+
+  if (progress >= 1) {
+    foe.userData.attackActive = false;
+    pivot.rotation.set(0, 0, 0);
+    pivot.position.z = 0.12;
+  }
+}
+
+function updateEnemies(dt, now) {
+  const playerPos = camera.getWorldPosition(new THREE.Vector3());
+  playerPos.y = 0;
+
+  for (const foe of [...activeEnemies]) {
+    if (!foe.userData.alive) continue;
+
+    const direction = playerPos.clone().sub(foe.position);
+    direction.y = 0;
+
+    const distance = direction.length();
+
+    if (distance > 0.01) {
+      foe.rotation.y = Math.atan2(direction.x, direction.z);
+    }
+
+    const stats = foe.userData.weaponStats;
+
+    if (distance > stats.reach * 0.72 && !foe.userData.attackActive) {
+      direction.normalize();
+
+      const speed = foe.userData.isBoss ? 1.25 : 1.15;
+      foe.position.addScaledVector(direction, speed * dt);
+
+      const dx = foe.position.x - ARENA_CENTER.x;
+      const dz = foe.position.z - ARENA_CENTER.z;
+      const d = Math.hypot(dx, dz);
+
+      if (d > ARENA_RADIUS - 1.2) {
+        foe.position.x = ARENA_CENTER.x + dx / d * (ARENA_RADIUS - 1.2);
+        foe.position.z = ARENA_CENTER.z + dz / d * (ARENA_RADIUS - 1.2);
+      }
+    }
+
+    if (foe.userData.healthBar) {
+      foe.userData.healthBar.lookAt(playerPos);
+    }
+
+    animateEnemyWeapon(foe, dt, now, distance);
+  }
+}
+
+function updatePlayerWeapon(dt, now) {
+  if (!heldBy) {
+    previousTipReady = false;
+    return;
+  }
+
+  const currentTip = getWeaponTipWorld();
+
+  if (previousTipReady) {
+    const speed = currentTip.distanceTo(previousWeaponTip) / Math.max(dt, 0.001);
+
+    if (speed > 1.1 && now - lastPlayerHit > 0.25) {
+      let hitTarget = null;
+      let nearest = Infinity;
+
+      const targets = gameState === 'training'
+        ? (enemy.userData.alive ? [enemy] : [])
+        : activeEnemies;
+
+      for (const target of targets) {
+        const center = target.position.clone().add(
+          new THREE.Vector3(0, 1.05, 0)
+        );
+
+        const distance = pointToSegmentDistance(
+          center,
+          previousWeaponTip,
+          currentTip
+        );
+
+        if (
+          distance < (selectedWeapon === 'spear' ? 0.62 : 0.58) &&
+          distance < nearest
+        ) {
+          nearest = distance;
+          hitTarget = target;
+        }
+      }
+
+      if (hitTarget) {
+        const multiplier = THREE.MathUtils.clamp(speed / 3, 0.5, 2);
+        const damage = playerDamage * multiplier;
+
+        if (gameState === 'training') {
+          damageTrainingDummy(damage);
+        } else if (gameState === 'arena') {
+          damageEnemy(hitTarget, damage);
+        }
+
+        lastPlayerHit = now;
+      }
+    }
+  }
+
+  previousWeaponTip.copy(currentTip);
+  previousTipReady = true;
+}
 
 function pointToSegmentDistance(point, start, end) {
   const segment = end.clone().sub(start);
@@ -794,150 +1982,104 @@ function pointToSegmentDistance(point, start, end) {
   return point.distanceTo(start.clone().addScaledVector(segment, t));
 }
 
-// MAIN GAME LOOP
+// AUDIO
 
-function animate() {
-  const dt = Math.min(clock.getDelta(), 0.05);
-  const now = performance.now() / 1000;
+let audioContext = null;
+let crowdSource = null;
+let crowdGain = null;
+let crowdFilter = null;
 
-// TRACK CONTROLLER MOVEMENT FOR THROWING
+function setArenaAmbience(enabled) {
+  try {
+    audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
 
-for (const controller of controllers) {
-  const grip = controller.userData.grip;
-  const position = grip.getWorldPosition(new THREE.Vector3());
-
-  if (grip.userData.hasLastPosition) {
-    grip.userData.velocity
-      .copy(position)
-      .sub(grip.userData.lastPosition)
-      .divideScalar(Math.max(dt, 0.001));
-  }
-
-  grip.userData.lastPosition.copy(position);
-  grip.userData.hasLastPosition = true;
-}
-
-// PLAYER MOVEMENT
-
-if (!renderer.xr.isPresenting) {
-  // DESKTOP MOVEMENT
-
-  const forward = new THREE.Vector3(0, 0, -1)
-    .applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
-
-  forward.y = 0;
-  forward.normalize();
-
-  const right = new THREE.Vector3()
-    .crossVectors(forward, new THREE.Vector3(0, 1, 0))
-    .negate();
-
-  const movement = new THREE.Vector3();
-
-  if (keys.KeyW) movement.add(forward);
-  if (keys.KeyS) movement.sub(forward);
-  if (keys.KeyD) movement.add(right);
-  if (keys.KeyA) movement.sub(right);
-
-  if (movement.lengthSq()) {
-    player.position.addScaledVector(movement.normalize(), 3 * dt);
-  }
-
-} else {
-  // QUEST 2 CONTROLLER MOVEMENT
-
-  let leftX = 0;
-  let leftY = 0;
-  let rightX = 0;
-  let rightA = false;
-
-  for (const controller of controllers) {
-    const input = controller.userData.inputSource;
-
-    if (!input || !input.gamepad) continue;
-
-    const gamepad = input.gamepad;
-    const axes = gamepad.axes;
-
-    // Quest thumbsticks are normally axes 2 and 3.
-    // Fall back to axes 0 and 1 if needed.
-
-    const stickX = axes.length >= 4 ? axes[2] : axes[0];
-    const stickY = axes.length >= 4 ? axes[3] : axes[1];
-
-    if (input.handedness === 'left') {
-      leftX = stickX || 0;
-      leftY = stickY || 0;
+    if (audioContext.state === 'suspended') {
+      audioContext.resume();
     }
 
-    if (input.handedness === 'right') {
-      rightX = stickX || 0;
+    if (!crowdSource) {
+      const length = audioContext.sampleRate * 3;
+      const buffer = audioContext.createBuffer(
+        1,
+        length,
+        audioContext.sampleRate
+      );
 
-      const aButton = gamepad.buttons[4] || gamepad.buttons[3];
-      rightA = !!aButton?.pressed;
+      const data = buffer.getChannelData(0);
+
+      for (let i = 0; i < length; i++) {
+        data[i] = (Math.random() * 2 - 1) * 0.32;
+      }
+
+      crowdSource = audioContext.createBufferSource();
+      crowdSource.buffer = buffer;
+      crowdSource.loop = true;
+
+      crowdFilter = audioContext.createBiquadFilter();
+      crowdFilter.type = 'bandpass';
+      crowdFilter.frequency.value = 620;
+      crowdFilter.Q.value = 0.55;
+
+      crowdGain = audioContext.createGain();
+      crowdGain.gain.value = 0;
+
+      crowdSource.connect(crowdFilter).connect(crowdGain).connect(audioContext.destination);
+      crowdSource.start();
     }
-  }
 
-  // LEFT STICK MOVEMENT
-
-  const movement = new THREE.Vector3(leftX, 0, leftY);
-
-  if (movement.length() < vrDeadzone) {
-    movement.set(0, 0, 0);
-  } else {
-    movement.normalize();
-    movement.applyAxisAngle(
-      new THREE.Vector3(0, 1, 0),
-      player.rotation.y
+    crowdGain.gain.cancelScheduledValues(audioContext.currentTime);
+    crowdGain.gain.setTargetAtTime(
+      enabled ? 0.035 : 0,
+      audioContext.currentTime,
+      0.8
     );
-
-    player.position.addScaledVector(
-      movement,
-      vrMoveSpeed * dt
-    );
-  }
-
-  // RIGHT STICK HORIZONTAL TURNING
-
-  if (Math.abs(rightX) > vrDeadzone) {
-    player.rotation.y -= rightX * vrTurnSpeed * dt;
-  }
-
-  // A BUTTON JUMP
-
-  if (rightA && !jumpPressed && player.position.y <= 0.001) {
-    jumpVelocity = 4.5;
-  }
-
-  jumpPressed = rightA;
-
-  // JUMP GRAVITY
-
-  if (player.position.y > 0 || jumpVelocity > 0) {
-    jumpVelocity -= 12 * dt;
-    player.position.y += jumpVelocity * dt;
-
-    if (player.position.y < 0) {
-      player.position.y = 0;
-      jumpVelocity = 0;
-    }
+  } catch (_) {
+    // Ambient audio is optional.
   }
 }
 
-// KEEP PLAYER INSIDE THE ROOM
+function playClashSound() {
+  try {
+    audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
 
-player.position.x = THREE.MathUtils.clamp(player.position.x, -5.2, 5.2);
-player.position.z = THREE.MathUtils.clamp(player.position.z, -5.2, 5.2);
+    if (audioContext.state === 'suspended') {
+      audioContext.resume();
+    }
 
+    const osc = audioContext.createOscillator();
+    const gain = audioContext.createGain();
 
-// THROWN SWORD PHYSICS
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(620, audioContext.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(
+      180,
+      audioContext.currentTime + 0.12
+    );
 
-if (swordIsFlying && !heldBy) {
+    gain.gain.setValueAtTime(0.16, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(
+      0.001,
+      audioContext.currentTime + 0.13
+    );
+
+    osc.connect(gain).connect(audioContext.destination);
+    osc.start();
+    osc.stop(audioContext.currentTime + 0.14);
+  } catch (_) {
+    // Audio is optional.
+  }
+}
+
+function updateThrownWeapon(dt) {
+  if (!swordIsFlying || heldBy) return;
+
   thrownSwordVelocity.y -= 9.8 * dt;
+
   sword.position.addScaledVector(thrownSwordVelocity, dt);
-    sword.rotation.x += thrownSwordSpin.x * dt;
-    sword.rotation.y += thrownSwordSpin.y * dt;
-    sword.rotation.z += thrownSwordSpin.z * dt;
+
+  sword.rotation.x += thrownSwordSpin.x * dt;
+  sword.rotation.y += thrownSwordSpin.y * dt;
+  sword.rotation.z += thrownSwordSpin.z * dt;
 
   if (sword.position.y < 0.12) {
     sword.position.y = 0.12;
@@ -950,96 +2092,85 @@ if (swordIsFlying && !heldBy) {
     thrownSwordVelocity.set(0, 0, 0);
     swordIsFlying = false;
   }
-}  
-// DESKTOP SWORD MOVEMENT
+}
 
-  if (desktopHeld) {
-    const cameraPosition = camera.getWorldPosition(new THREE.Vector3());
-    const cameraQuaternion = camera.getWorldQuaternion(new THREE.Quaternion());
+function updateDesktopWeapon(dt) {
+  if (!desktopHeld) return;
 
-    const desiredPosition = cameraPosition.add(
-      new THREE.Vector3(0.38, -0.34, -0.72).applyQuaternion(cameraQuaternion)
-    );
+  const cameraPosition = camera.getWorldPosition(new THREE.Vector3());
+  const cameraQuaternion = camera.getWorldQuaternion(new THREE.Quaternion());
 
-    sword.position.lerp(desiredPosition, Math.min(1, dt * 20));
+  const desiredPosition = cameraPosition.add(
+    new THREE.Vector3(0.38, -0.34, -0.72).applyQuaternion(cameraQuaternion)
+  );
 
-    const desiredQuaternion = cameraQuaternion.clone().multiply(
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0))
-    );
+  sword.position.lerp(desiredPosition, Math.min(1, dt * 20));
 
-    sword.quaternion.slerp(desiredQuaternion, Math.min(1, dt * 20));
+  const desiredQuaternion = cameraQuaternion.clone().multiply(
+    new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(Math.PI / 2, 0, 0)
+    )
+  );
+
+  sword.quaternion.slerp(desiredQuaternion, Math.min(1, dt * 20));
+}
+
+function animate() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const now = performance.now() / 1000;
+
+  for (const controller of controllers) {
+    const grip = controller.userData.grip;
+    const pos = grip.getWorldPosition(new THREE.Vector3());
+
+    if (grip.userData.hasLastPosition) {
+      grip.userData.velocity
+        .copy(pos)
+        .sub(grip.userData.lastPosition)
+        .divideScalar(Math.max(dt, 0.001));
+    }
+
+    grip.userData.lastPosition.copy(pos);
+    grip.userData.hasLastPosition = true;
   }
 
-  // KEEP ENEMY HEALTH BAR FACING PLAYER
-
-enemyHealthBar.lookAt(camera.getWorldPosition(new THREE.Vector3()));
-
-  // ENEMY AI
-
-  const playerPosition = camera.getWorldPosition(new THREE.Vector3());
-  playerPosition.y = 0;
-
-  if (enemyAlive && playerHealth > 0) {
-    const direction = playerPosition.clone().sub(enemy.position);
-    direction.y = 0;
-
-    const distance = direction.length();
-
-    if (distance > 1.35) {
-      direction.normalize();
-
-      enemy.position.addScaledVector(direction, 1.15 * dt);
-
-      enemy.position.x = THREE.MathUtils.clamp(enemy.position.x, -5.2, 5.2);
-      enemy.position.z = THREE.MathUtils.clamp(enemy.position.z, -5.2, 5.2);
-
-      enemy.rotation.y = Math.atan2(direction.x, direction.z);
-    }
-
-    if (distance <= 1.4 && now >= nextAttack) {
-      damagePlayer(5);
-      nextAttack = now + 1.6;
-    }
+  if (
+    gameState !== 'menu' &&
+    gameState !== 'upgrade' &&
+    gameState !== 'dead'
+  ) {
+    updatePlayerMovement(dt);
   }
 
-  // ACTUAL SWORD TIP MOVEMENT AND DAMAGE
+  updateThrownWeapon(dt);
+  updateDesktopWeapon(dt);
 
-  if (heldBy) {
-    const currentTip = getSwordTipWorld();
+  if (gameState === 'training' && enemy.userData.healthBar) {
+    enemy.userData.healthBar.lookAt(
+      camera.getWorldPosition(new THREE.Vector3())
+    );
+  }
 
-    if (previousTipReady) {
-      lastSwordSpeed = currentTip.distanceTo(previousTip) / Math.max(dt, 0.001);
-    } else {
-      lastSwordSpeed = 0;
-    }
+  if (gameState === 'arena') {
+    updateEnemies(dt, now);
+    updatePlayerWeapon(dt, now);
+  } else if (gameState === 'training') {
+    updatePlayerWeapon(dt, now);
+  }
 
-    if (
-      enemyAlive &&
-      playerHealth > 0 &&
-      previousTipReady &&
-      now - lastHit > 0.25
-    ) {
-      const target = enemy.position.clone().add(new THREE.Vector3(0, 1.05, 0));
+  if (
+    gameState === 'transition' ||
+    (gameState === 'arena' && transitionTimer > 0)
+  ) {
+    transitionTimer -= dt;
 
-      const distance = pointToSegmentDistance(
-        target,
-        previousTip,
-        currentTip
-      );
-
-      if (distance < 0.58 && lastSwordSpeed > 1.1) {
-        const multiplier = THREE.MathUtils.clamp(lastSwordSpeed / 3, 0.5, 2);
-
-        damageEnemy(20 * multiplier);
-        lastHit = now;
+    if (transitionTimer <= 0) {
+      if (gameState === 'transition') {
+        beginColosseum();
+      } else {
+        startWave();
       }
     }
-
-    previousTip.copy(currentTip);
-    previousTipReady = true;
-
-  } else {
-    previousTipReady = false;
   }
 
   renderer.render(scene, camera);
@@ -1047,12 +2178,11 @@ enemyHealthBar.lookAt(camera.getWorldPosition(new THREE.Vector3()));
 
 renderer.setAnimationLoop(animate);
 
-// WINDOW RESIZING
-
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-updateHud();
+updateHUD();
+showMainMenu();
