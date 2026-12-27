@@ -600,6 +600,7 @@ const controllers = [];
 
 let swordIsFlying = false;
 const thrownSwordVelocity = new THREE.Vector3();
+const thrownSwordSpin = new THREE.Vector3();
 
 function throwSword(holder) {
   const worldPosition = sword.getWorldPosition(new THREE.Vector3());
@@ -613,6 +614,11 @@ function throwSword(holder) {
 
   thrownSwordVelocity.copy(holder.userData.velocity || new THREE.Vector3());
   thrownSwordVelocity.multiplyScalar(1.5);
+  thrownSwordSpin.set(
+  thrownSwordVelocity.z * 2,
+  thrownSwordVelocity.x * 2,
+  thrownSwordVelocity.y * 2
+);
 
   if (thrownSwordVelocity.length() > 14) {
     thrownSwordVelocity.setLength(14);
@@ -657,15 +663,12 @@ for (let i = 0; i < 2; i++) {
   });
 
   controller.addEventListener('squeezestart', () => {
-    const handPosition = grip.getWorldPosition(new THREE.Vector3());
-    const swordPosition = sword.getWorldPosition(new THREE.Vector3());
-
-    if (!heldBy && swordPosition.distanceTo(handPosition) < 0.7) {
-      swordIsFlying = false;
-      thrownSwordVelocity.set(0, 0, 0);
-      grabSword(grip);
-    }
-  });
+  if (!heldBy) {
+    swordIsFlying = false;
+    thrownSwordVelocity.set(0, 0, 0);
+    grabSword(grip);
+  }
+});
 
   controller.addEventListener('squeezeend', () => {
     if (heldBy === grip) throwSword(grip);
@@ -872,6 +875,9 @@ player.position.z = THREE.MathUtils.clamp(player.position.z, -5.2, 5.2);
 if (swordIsFlying && !heldBy) {
   thrownSwordVelocity.y -= 9.8 * dt;
   sword.position.addScaledVector(thrownSwordVelocity, dt);
+    sword.rotation.x += thrownSwordSpin.x * dt;
+    sword.rotation.y += thrownSwordSpin.y * dt;
+    sword.rotation.z += thrownSwordSpin.z * dt;
 
   if (sword.position.y < 0.12) {
     sword.position.y = 0.12;
