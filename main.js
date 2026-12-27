@@ -1557,7 +1557,6 @@ function showDeathScreen() {
   );
 
   setMessage(`YOU DIED — KILLED: ${playerStats.enemiesKilled} | ROUNDS: ${playerStats.roundsCompleted} — HIT MANNEQUIN TO RESTART`);
-}
 
 let roundWaveEl = document.querySelector('#roundWave');
 if (!roundWaveEl && hud) {
