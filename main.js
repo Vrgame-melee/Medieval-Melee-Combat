@@ -3,19 +3,25 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.m
 // DUNGEON 50 – STAGE 1
 
 const canvas = document.querySelector('#game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: false,
+  powerPreference: 'high-performance'
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = false;
+// Reduce Quest 2 render cost while keeping the scene sharp enough to play.
+if (renderer.xr.setFramebufferScaleFactor) renderer.xr.setFramebufferScaleFactor(0.8);
+if (renderer.xr.setFoveation) renderer.xr.setFoveation(1);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x29251f);
-scene.fog = new THREE.Fog(0x29251f, 17, 34);
+scene.fog = new THREE.Fog(0x29251f, 24, 62);
 
 const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 70);
 const player = new THREE.Group();
@@ -57,8 +63,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2.2));
 
 const mainLight = new THREE.DirectionalLight(0xffe2b5, 1.15);
 mainLight.position.set(-5, 9, -4);
-mainLight.castShadow = true;
-mainLight.shadow.mapSize.set(1024, 1024);
+mainLight.castShadow = false;
 scene.add(mainLight);
 
 // DUNGEON ROOM
@@ -235,9 +240,11 @@ for (const x of [-5.55, 5.55]) {
     flame.position.set(0, 0.25, 0);
     torch.add(flame);
 
-    const glow = new THREE.PointLight(0xffa64a, 8, 8, 1.7);
-    glow.position.set(0, 0.35, 0);
-    torch.add(glow);
+    if (Math.abs(x) === 5.55 && z !== 0) {
+      const glow = new THREE.PointLight(0xffa64a, 4.5, 7, 1.7);
+      glow.position.set(0, 0.35, 0);
+      torch.add(glow);
+    }
   }
 }
 
@@ -552,7 +559,7 @@ weaponCylinder(
 );
 
 weaponBox(
-  axeModel, [0.22, 0.08, 0.13], [0, 0.48, 0], goldMaterial
+  axeModel, [0.22, 0.08, 0.13], [0, 0.30, 0], goldMaterial
 );
 
 const axeHeadShape = new THREE.Shape();
@@ -577,7 +584,7 @@ const axeHead = new THREE.Mesh(
   steelMaterial
 );
 
-axeHead.position.z = -0.06;
+axeHead.position.set(0, -0.18, -0.06);
 axeModel.add(axeHead);
 
 // SPEAR
@@ -802,6 +809,87 @@ function addArena() {
   ring.position.set(ARENA_CENTER.x, 0.05, ARENA_CENTER.z);
   scene.add(ring);
 
+  // Three tiers of stone seating with an instanced low-poly crowd.
+  // Instancing keeps the audience to a small number of draw calls on Quest 2.
+  const crowdBodyGeometry = new THREE.CapsuleGeometry(0.14, 0.48, 2, 6);
+  const crowdHeadGeometry = new THREE.SphereGeometry(0.145, 7, 6);
+  const crowdMaterial = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 1,
+    metalness: 0
+  });
+  const bodyPalette = [0x754b35, 0x3f5364, 0x8a713d, 0x4e5544, 0x663f43, 0x77716a];
+  const headPalette = [0xb98562, 0x966b50, 0xc99b72, 0x70503f];
+  const crowdDummy = new THREE.Object3D();
+  const crowdRows = [
+    { radius: 11.2, height: 1.25, count: 48 },
+    { radius: 12.55, height: 2.05, count: 54 },
+    { radius: 13.9, height: 2.85, count: 60 }
+  ];
+
+  for (let row = 0; row < crowdRows.length; row++) {
+    const tier = crowdRows[row];
+    const seat = new THREE.Mesh(
+      new THREE.TorusGeometry(tier.radius, 0.38, 5, 72),
+      new THREE.MeshStandardMaterial({ color: 0x51483d, roughness: 1 })
+    );
+    seat.rotation.x = Math.PI / 2;
+    seat.position.set(ARENA_CENTER.x, tier.height - 0.28, ARENA_CENTER.z);
+    seat.receiveShadow = false;
+    scene.add(seat);
+
+    const bodies = new THREE.InstancedMesh(crowdBodyGeometry, crowdMaterial, tier.count);
+    const heads = new THREE.InstancedMesh(crowdHeadGeometry, crowdMaterial, tier.count);
+    bodies.frustumCulled = false;
+    heads.frustumCulled = false;
+
+    for (let i = 0; i < tier.count; i++) {
+      const angle = (i / tier.count) * Math.PI * 2 + row * 0.035;
+      const x = ARENA_CENTER.x + Math.cos(angle) * tier.radius;
+      const z = ARENA_CENTER.z + Math.sin(angle) * tier.radius;
+      crowdDummy.position.set(x, tier.height + 0.12, z);
+      crowdDummy.rotation.set(0, angle + Math.PI / 2, 0);
+      crowdDummy.scale.set(1, 0.9 + (i % 3) * 0.08, 1);
+      crowdDummy.updateMatrix();
+      bodies.setMatrixAt(i, crowdDummy.matrix);
+      bodies.setColorAt(i, new THREE.Color(bodyPalette[(i + row * 2) % bodyPalette.length]));
+
+      crowdDummy.position.set(x, tier.height + 0.58, z);
+      crowdDummy.scale.setScalar(0.9 + (i % 4) * 0.06);
+      crowdDummy.updateMatrix();
+      heads.setMatrixAt(i, crowdDummy.matrix);
+      heads.setColorAt(i, new THREE.Color(headPalette[(i + row) % headPalette.length]));
+    }
+
+    bodies.instanceMatrix.needsUpdate = true;
+    heads.instanceMatrix.needsUpdate = true;
+    bodies.castShadow = false;
+    bodies.receiveShadow = false;
+    heads.castShadow = false;
+    heads.receiveShadow = false;
+    scene.add(bodies, heads);
+  }
+
+  // Hanging arena banners add colour without expensive animated effects.
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    const banner = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.9, 1.7),
+      new THREE.MeshStandardMaterial({
+        color: i % 2 ? 0x8b3028 : 0x9a783d,
+        side: THREE.DoubleSide,
+        roughness: 1
+      })
+    );
+    banner.position.set(
+      ARENA_CENTER.x + Math.cos(angle) * (ARENA_RADIUS + 1.25),
+      3.65,
+      ARENA_CENTER.z + Math.sin(angle) * (ARENA_RADIUS + 1.25)
+    );
+    banner.rotation.y = angle + Math.PI / 2;
+    scene.add(banner);
+  }
+
   for (let i = 0; i < 16; i++) {
     const angle = (i / 16) * Math.PI * 2;
     const x = ARENA_CENTER.x + Math.cos(angle) * (ARENA_RADIUS + 1.2);
@@ -825,9 +913,11 @@ function addArena() {
     cap.position.set(x, 5.55, z);
     scene.add(cap);
 
-    const torchLight = new THREE.PointLight(0xffa64a, 4.5, 9);
-    torchLight.position.set(x, 4.9, z);
-    scene.add(torchLight);
+    if (i % 4 === 0) {
+      const torchLight = new THREE.PointLight(0xffa64a, 3.2, 8);
+      torchLight.position.set(x, 4.9, z);
+      scene.add(torchLight);
+    }
 
     const flame = new THREE.Mesh(
       new THREE.SphereGeometry(0.12, 10, 8),
@@ -838,7 +928,7 @@ function addArena() {
     scene.add(flame);
   }
 
-  const arenaLight = new THREE.PointLight(0xffd49a, 18, 28);
+  const arenaLight = new THREE.PointLight(0xffd49a, 14, 32);
   arenaLight.position.set(ARENA_CENTER.x, 8, ARENA_CENTER.z);
   scene.add(arenaLight);
 }
@@ -1094,7 +1184,17 @@ function resetEnemyAttack(target) {
 }
 
 function createEnemy({ boss = false, index = 0, position }) {
-  const foe = enemy.clone(true);
+  // The training enemy stores references to its health bar and weapon pivot in
+  // userData. Three.js JSON-clones userData, so temporarily clear those refs
+  // while cloning the visual model to avoid a circular-reference clone failure.
+  const originalEnemyUserData = enemy.userData;
+  let foe;
+  enemy.userData = {};
+  try {
+    foe = enemy.clone(true);
+  } finally {
+    enemy.userData = originalEnemyUserData;
+  }
 
   foe.name = boss ? 'Colosseum Champion' : `Raider ${nextEnemyId}`;
   foe.userData.isTrainingDummy = false;
@@ -1201,7 +1301,7 @@ function beginColosseum() {
   clearActiveEnemies();
 
   setPlayerPosition(ARENA_CENTER.x, ARENA_CENTER.z + 5.5);
-  player.rotation.y = Math.PI;
+  player.rotation.y = 0;
 
   gameState = 'arena';
   currentRound = 1;
@@ -1223,7 +1323,7 @@ function startWave() {
   const spawnRadius = bossRound ? 6 : 5.5;
 
   for (let i = 0; i < count; i++) {
-    const angle = (Math.PI * 2 * i / count) + Math.PI / 4;
+    const angle = -Math.PI / 2 + (Math.PI * 2 * i / count);
 
     const pos = new THREE.Vector3(
       ARENA_CENTER.x + Math.cos(angle) * spawnRadius,
@@ -1299,7 +1399,7 @@ function chooseUpgrade(type) {
   updateHUD();
 
   setPlayerPosition(ARENA_CENTER.x, ARENA_CENTER.z + 5.5);
-  player.rotation.y = Math.PI;
+  player.rotation.y = 0;
 
   transitionTimer = 10;
   gameState = 'arena';
