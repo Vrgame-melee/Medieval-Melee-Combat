@@ -464,9 +464,53 @@ let lastSwordSpeed = 0;
 const playerHealthEl = document.querySelector('#playerHealth');
 const messageEl = document.querySelector('#message');
 const helpEl = document.querySelector('#help');
+// VR PLAYER HEALTH DISPLAY
+
+const healthCanvas = document.createElement('canvas');
+healthCanvas.width = 512;
+healthCanvas.height = 128;
+
+const healthContext = healthCanvas.getContext('2d');
+
+const healthTexture = new THREE.CanvasTexture(healthCanvas);
+
+const vrHealthDisplay = new THREE.Mesh(
+  new THREE.PlaneGeometry(0.8, 0.2),
+  new THREE.MeshBasicMaterial({
+    map: healthTexture,
+    transparent: true,
+    depthTest: false
+  })
+);
+
+vrHealthDisplay.position.set(0, -0.4, -1.2);
+vrHealthDisplay.renderOrder = 999;
+
+camera.add(vrHealthDisplay);
+
+function updateVRHealth() {
+  healthContext.clearRect(0, 0, 512, 128);
+
+  healthContext.fillStyle = 'rgba(15, 15, 15, 0.85)';
+  healthContext.fillRect(0, 0, 512, 128);
+
+  healthContext.fillStyle = 'white';
+  healthContext.font = 'bold 48px Arial';
+  healthContext.textAlign = 'center';
+  healthContext.textBaseline = 'middle';
+
+  healthContext.fillText(
+    `PLAYER HEALTH: ${Math.ceil(playerHealth)}`,
+    256,
+    64
+  );
+
+  healthTexture.needsUpdate = true;
+}
 
 function updateHud() {
   playerHealthEl.textContent = `Player health: ${Math.ceil(playerHealth)}`;
+    updateVRHealth();
 
   const healthPercent = Math.max(0, enemyHealth / 100);
 
