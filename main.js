@@ -1457,6 +1457,9 @@ function showUpgradeMenu() {
 }
 
 function resetSelectionRoom() {
+  currentRound = 1;
+  currentWave = 1;
+  wavesThisRound = 1;
   playerStats.enemiesKilled = 0;
   playerStats.roundsCompleted = 0;
   playerStats.damageBonus = 0;
@@ -1477,6 +1480,44 @@ function clearDeathReturnDummy() {
 
 function showDeathScreen() {
   gameState = 'dead';
+  function showDeathScreen() {
+  gameState = 'dead';
+  updateHUD();
+  clearUpgradeDummies();
+  clearDeathReturnDummy();
+
+  const panel = makePanel('YOU DIED', 'Hit the mannequin in front of you to return to the selection room.');
+
+  const stats = document.createElement('p');
+  stats.style.cssText = 'font-size:18px;line-height:1.8;color:#eee;';
+  stats.textContent = `Enemies killed: ${playerStats.enemiesKilled}\nRounds completed: ${playerStats.roundsCompleted}`;
+  stats.style.whiteSpace = 'pre-line';
+  panel.appendChild(stats);
+
+  // Keep the overlay hidden in VR so the mannequin is clear to hit
+  if (renderer.xr.isPresenting) {
+    overlay.style.display = 'none';
+    vrMenuTitle = '';
+    refreshVRMenu();
+  }
+
+  // Place player facing the return mannequin inside the Colosseum
+  setPlayerPosition(ARENA_CENTER.x, ARENA_CENTER.z + 5.5);
+  player.rotation.set(0, 0, 0);
+
+  deathReturnDummy = createChoiceDummy(
+    'RETURN TO START',
+    ARENA_CENTER.x,
+    ARENA_CENTER.z + 2.5,
+    () => {
+      clearDeathReturnDummy();
+      overlay.style.display = 'none';
+      resetSelectionRoom();
+    }
+  );
+
+  setMessage(`YOU DIED — KILLED: ${playerStats.enemiesKilled} | ROUNDS: ${playerStats.roundsCompleted} — HIT MANNEQUIN TO RESTART`);
+}
   clearUpgradeDummies();
   clearDeathReturnDummy();
 
@@ -2769,7 +2810,7 @@ if (gameState === 'selecting') {
     }
   }
 }
-  if (gameState === 'arena') {
+  if (gameState === 'arena' || gameState === 'upgrade' || gameState === 'dead') {
     updateEnemies(dt, now);
     updatePlayerWeapon(dt, now);
   } else if (
