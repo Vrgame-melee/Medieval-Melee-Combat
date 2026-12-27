@@ -1412,18 +1412,50 @@ function showDeathScreen() {
   refreshVRMenu();
 }
 
+let roundWaveEl = document.querySelector('#roundWave');
+if (!roundWaveEl && hud) {
+  roundWaveEl = document.createElement('div');
+  roundWaveEl.id = 'roundWave';
+  roundWaveEl.style.cssText = 'font-weight:bold;color:#e8c98f;margin-bottom:6px;font-size:16px;';
+  hud.prepend(roundWaveEl);
+}
+
+function getRoundWaveText() {
+  if (gameState !== 'arena') return '';
+  if (currentRound % 10 === 0) return `ROUND ${currentRound} — BOSS FIGHT`;
+  return `ROUND ${currentRound} — WAVE ${currentWave} / ${wavesThisRound}`;
+}
+
 function updateHUD() {
+  const statusText = getRoundWaveText();
+
+  if (roundWaveEl) {
+    roundWaveEl.textContent = statusText;
+    roundWaveEl.style.display = statusText ? 'block' : 'none';
+  }
+
   playerHealthEl.textContent = `Player health: ${Math.ceil(playerHealth)} / ${playerStats.maxHealth}`;
 
   if (vrHealthContext) {
     vrHealthContext.clearRect(0, 0, 512, 128);
     vrHealthContext.fillStyle = 'rgba(15,15,15,.86)';
     vrHealthContext.fillRect(0, 0, 512, 128);
-    vrHealthContext.fillStyle = '#fff';
-    vrHealthContext.font = 'bold 44px Arial';
     vrHealthContext.textAlign = 'center';
     vrHealthContext.textBaseline = 'middle';
-    vrHealthContext.fillText(`HEALTH ${Math.ceil(playerHealth)} / ${playerStats.maxHealth}`, 256, 64);
+
+    if (statusText) {
+      vrHealthContext.fillStyle = currentRound % 10 === 0 ? '#ff6b57' : '#e8c98f';
+      vrHealthContext.font = 'bold 28px Arial';
+      vrHealthContext.fillText(statusText, 256, 36);
+      vrHealthContext.fillStyle = '#fff';
+      vrHealthContext.font = 'bold 38px Arial';
+      vrHealthContext.fillText(`HEALTH ${Math.ceil(playerHealth)} / ${playerStats.maxHealth}`, 256, 86);
+    } else {
+      vrHealthContext.fillStyle = '#fff';
+      vrHealthContext.font = 'bold 44px Arial';
+      vrHealthContext.fillText(`HEALTH ${Math.ceil(playerHealth)} / ${playerStats.maxHealth}`, 256, 64);
+    }
+
     vrHealthTexture.needsUpdate = true;
   }
 }
@@ -1632,9 +1664,10 @@ function startWave() {
 
   setMessage(
     bossRound
-      ? `ROUND ${currentRound} - BOSS`
+      ? `ROUND ${currentRound} - BOSS FIGHT`
       : `ROUND ${currentRound} - WAVE ${currentWave}/${wavesThisRound}`
   );
+  updateHUD();
 }
 
 function finishWave() {
