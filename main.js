@@ -440,8 +440,6 @@ const keys = {};
 const previousTip = new THREE.Vector3();
 let previousTipReady = false;
 let lastSwordSpeed = 0;
-let swordIsFlying = false;
-const thrownSwordVelocity = new THREE.Vector3();
 
 // HUD
 
@@ -596,10 +594,36 @@ document.addEventListener('mousemove', (event) => {
   }
 });
 
-
 // VR CONTROLLERS
 
 const controllers = [];
+
+let swordIsFlying = false;
+const thrownSwordVelocity = new THREE.Vector3();
+
+function throwSword(holder) {
+  const worldPosition = sword.getWorldPosition(new THREE.Vector3());
+  const worldQuaternion = sword.getWorldQuaternion(new THREE.Quaternion());
+
+  holder.remove(sword);
+  scene.add(sword);
+
+  sword.position.copy(worldPosition);
+  sword.quaternion.copy(worldQuaternion);
+
+  thrownSwordVelocity.copy(holder.userData.velocity || new THREE.Vector3());
+  thrownSwordVelocity.multiplyScalar(1.5);
+
+  if (thrownSwordVelocity.length() > 14) {
+    thrownSwordVelocity.setLength(14);
+  }
+
+  heldBy = null;
+  previousTipReady = false;
+  swordIsFlying = true;
+
+  messageEl.textContent = 'Sword thrown!';
+}
 
 for (let i = 0; i < 2; i++) {
   const controller = renderer.xr.getController(i);
@@ -608,6 +632,7 @@ for (let i = 0; i < 2; i++) {
 
   const grip = renderer.xr.getControllerGrip(i);
   player.add(grip);
+
   grip.userData.lastPosition = new THREE.Vector3();
   grip.userData.velocity = new THREE.Vector3();
   grip.userData.hasLastPosition = false;
@@ -621,7 +646,6 @@ for (let i = 0; i < 2; i++) {
 
   grip.add(handMarker);
   controller.userData.grip = grip;
-  controller.userData.aPressed = false;
 
   controller.addEventListener('connected', (event) => {
     controller.userData.inputSource = event.data;
@@ -629,29 +653,6 @@ for (let i = 0; i < 2; i++) {
 
   controller.addEventListener('disconnected', () => {
     if (heldBy === grip) dropSword();
-    function throwSword(holder) {
-  const worldPosition = sword.getWorldPosition(new THREE.Vector3());
-  const worldQuaternion = sword.getWorldQuaternion(new THREE.Quaternion());
-
-  holder.remove(sword);
-  scene.add(sword);
-
-  sword.position.copy(worldPosition);
-  sword.quaternion.copy(worldQuaternion);
-
-  thrownSwordVelocity.copy(holder.userData.velocity);
-  thrownSwordVelocity.multiplyScalar(1.5);
-
-  if (thrownSwordVelocity.length() > 14) {
-    thrownSwordVelocity.setLength(14);
-  }
-
-  heldBy = null;
-  previousTipReady = false;
-  swordIsFlying = true;
-
-  messageEl.textContent = 'Sword thrown!';
-}
     controller.userData.inputSource = null;
   });
 
@@ -659,12 +660,15 @@ for (let i = 0; i < 2; i++) {
     const handPosition = grip.getWorldPosition(new THREE.Vector3());
     const swordPosition = sword.getWorldPosition(new THREE.Vector3());
 
-    controller.addEventListener('squeezeend', () => {
-  if (heldBy === grip) throwSword(grip);
-});
+    if (!heldBy && swordPosition.distanceTo(handPosition) < 0.7) {
+      swordIsFlying = false;
+      thrownSwordVelocity.set(0, 0, 0);
+      grabSword(grip);
+    }
+  });
 
   controller.addEventListener('squeezeend', () => {
-    if (heldBy === grip) dropSword();
+    if (heldBy === grip) throwSword(grip);
   });
 }
 
@@ -732,6 +736,23 @@ function pointToSegmentDistance(point, start, end) {
 function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const now = performance.now() / 1000;
+
+// TRACK CONTROLLER MOVEMENT FOR THROWING
+
+for (const controller of controllers) {
+  const grip = controller.userData.grip;
+  const position = grip.getWorldPosition(new THREE.Vector3());
+
+  if (grip.userData.hasLastPosition) {
+    grip.userData.velocity
+      .copy(position)
+      .sub(grip.userData.lastPosition)
+      .divideScalar(Math.max(dt, 0.001));
+  }
+
+  grip.userData.lastPosition.copy(position);
+  grip.userData.hasLastPosition = true;
+}
 
 // PLAYER MOVEMENT
 
@@ -845,6 +866,7 @@ if (!renderer.xr.isPresenting) {
 player.position.x = THREE.MathUtils.clamp(player.position.x, -5.2, 5.2);
 player.position.z = THREE.MathUtils.clamp(player.position.z, -5.2, 5.2);
 
+
 // THROWN SWORD PHYSICS
 
 if (swordIsFlying && !heldBy) {
@@ -862,8 +884,8 @@ if (swordIsFlying && !heldBy) {
     thrownSwordVelocity.set(0, 0, 0);
     swordIsFlying = false;
   }
-}
-  // DESKTOP SWORD MOVEMENT
+}  
+// DESKTOP SWORD MOVEMENT
 
   if (desktopHeld) {
     const cameraPosition = camera.getWorldPosition(new THREE.Vector3());

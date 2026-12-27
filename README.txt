@@ -4,7 +4,7 @@ This is a browser recreation of the Unity Stage 1 scripts supplied by the user.
 
 FILES
 - index.html: page and HUD
-- main.js: Three.js scene, room, player, raider, sword, health, desktop controls and WebXR controller support
+- src/main.js: Three.js scene, room, player, raider, sword, health, desktop controls and WebXR controller support
 
 HOW TO OPEN IN VS CODE
 1. Extract Dungeon50-WebXR.zip to a folder on your computer.
