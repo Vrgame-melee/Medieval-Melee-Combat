@@ -641,13 +641,15 @@ let playerDamage = 50;
 let selectedWeapon = 'sword';
 let difficulty = 'easy';
 let gameState = 'menu';
+let selectionDifficulty = null;
+let selectionWeapon = null;
 let currentRound = 1;
 let currentWave = 1;
 let wavesThisRound = 1;
 let enemiesPerWave = 1;
 let enemyHealthBonus = 0;
 let enemyDamageBonus = 0;
-let enemyBaseHealth = 100;
+let enemyBaseHealth = 200;
 let enemyBaseDamage = 15;
 let activeEnemies = [];
 let nextEnemyId = 1;
@@ -935,6 +937,91 @@ function addArena() {
 }
 
 addArena();
+// SELECTION ROOM
+
+const selectionRoom = new THREE.Group();
+selectionRoom.position.set(-20, 0, 0);
+scene.add(selectionRoom);
+
+// Room floor and walls
+addBox('Selection Room Floor', [0, -0.18, 0], [12, 0.35, 12], 0x494944, selectionRoom);
+addBox('Selection Back Wall', [0, 2.25, -5.9], [12, 4.5, 0.35], 0x373631, selectionRoom);
+addBox('Selection Front Wall', [0, 2.25, 5.9], [12, 4.5, 0.35], 0x373631, selectionRoom);
+addBox('Selection Left Wall', [-5.9, 2.25, 0], [0.35, 4.5, 12], 0x373631, selectionRoom);
+addBox('Selection Right Wall', [5.9, 2.25, 0], [0.35, 4.5, 12], 0x373631, selectionRoom);
+
+// Selection dummy storage
+const selectionDummies = [];
+
+function createSelectionDummy(type, value, x, z) {
+  const originalData = enemy.userData;
+  let dummy;
+
+  enemy.userData = {};
+
+  try {
+    dummy = enemy.clone(true);
+  } finally {
+    enemy.userData = originalData;
+  }
+
+  dummy.name = `Selection ${value}`;
+  dummy.position.set(x, 0, z);
+  dummy.scale.setScalar(0.85);
+
+  dummy.userData = {
+    alive: true,
+    health: 100,
+    maxHealth: 100,
+    selectionType: type,
+    selectionValue: value
+  };
+
+  for (const child of [...dummy.children]) {
+    if (child.name === 'Enemy Weapon Pivot') {
+      dummy.remove(child);
+    }
+  }
+
+  equipEnemyWeapon('sword', dummy);
+  makeHealthBar(dummy);
+
+  selectionRoom.add(dummy);
+  selectionDummies.push(dummy);
+
+  // Label above the dummy
+  const texture = makeCanvasTexture(512, 128, (ctx, w, h) => {
+    ctx.fillStyle = '#241d16';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#c5a36b';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 54px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(value.toUpperCase(), w / 2, h / 2);
+  });
+
+  const label = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: texture })
+  );
+
+  label.position.set(x, 3.2, z);
+  label.scale.set(2.1, 0.52, 1);
+  selectionRoom.add(label);
+  dummy.userData.selectionLabel = label;
+}
+
+// Difficulty row
+createSelectionDummy('difficulty', 'Easy', -3.4, -1.8);
+createSelectionDummy('difficulty', 'Medium', 0, -1.8);
+createSelectionDummy('difficulty', 'Hard', 3.4, -1.8);
+
+// Weapon row
+createSelectionDummy('weapon', 'Sword', -3.4, 1.4);
+createSelectionDummy('weapon', 'Axe', 0, 1.4);
+createSelectionDummy('weapon', 'Spear', 3.4, 1.4);
 
 // WEAPON RACK
 
@@ -1183,22 +1270,71 @@ function updateWeaponButtons() {
   }
 }
 
+function showSelectionRoom() {
+  gameState = 'selecting';
+
+  selectionDifficulty = null;
+  selectionWeapon = null;
+
+  // Restore all six selection dummies.
+  for (const dummy of selectionDummies) {
+    dummy.userData.alive = true;
+    dummy.userData.health = 100;
+    dummy.userData.maxHealth = 100;
+    dummy.visible = true;
+
+    selectionRoom.add(dummy);
+
+    if (dummy.userData.selectionLabel) {
+      selectionRoom.add(dummy.userData.selectionLabel);
+    }
+
+    updateEnemyHealthBar(dummy);
+  }
+
+  // Start with the sword.
+  selectWeapon('sword');
+
+  setPlayerPosition(-20, 4.2);
+  player.rotation.set(0, 0, 0);
+
+  overlay.style.display = 'none';
+  vrMenuTitle = '';
+  refreshVRMenu();
+
+  if (renderer.xr.isPresenting) {
+    const rightController = controllers.find(
+      controller =>
+        controller.userData.inputSource?.handedness === 'right'
+    );
+
+    if (rightController) {
+      grabWeapon(rightController.userData.grip);
+    }
+  } else {
+    heldBy = 'desktop';
+    desktopHeld = true;
+  }
+
+  setMessage('HIT A DIFFICULTY DUMMY AND A WEAPON DUMMY TO BEGIN');
+}
 function showMainMenu() {
-  gameState = 'menu';
+  gameState = 'selecting';
 
-  const panel = makePanel(
-    'DUNGEON 50',
-    'Choose your difficulty. Your run will begin in the weapons room.'
-  );
+  selectionDifficulty = null;
+  selectionWeapon = null;
 
-  addMenuButton(panel, 'EASY', () => startRun('easy'));
-  addMenuButton(panel, 'MEDIUM', () => startRun('medium'));
-  addMenuButton(panel, 'HARD', () => startRun('hard'));
+  setPlayerPosition(-20, -2.5);
+  player.rotation.set(0, 0, 0);
 
-  const note = document.createElement('p');
-  note.textContent = 'No saves. If you die, your run ends.';
-  note.style.cssText = 'color:#bdb4a6;font-size:13px;margin-top:18px;';
-  panel.appendChild(note);
+  selectWeapon('sword');
+
+  overlay.style.display = 'none';
+  vrMenuTitle = '';
+  vrMenuButtons = [];
+  refreshVRMenu();
+
+  setMessage('CHOOSE YOUR DIFFICULTY AND WEAPON');
 }
 
 function showTrainingMenu() {
@@ -1252,6 +1388,14 @@ function showUpgradeMenu() {
   addMenuButton(panel, '+15 PLAYER DAMAGE', () => chooseUpgrade('damage'));
 }
 
+function resetSelectionRoom() {
+  playerStats.enemiesKilled = 0;
+  playerStats.roundsCompleted = 0;
+  playerStats.damageBonus = 0;
+  playerHealth = playerStats.maxHealth;
+  updateHUD();
+  showSelectionRoom();
+}
 function showDeathScreen() {
   gameState = 'dead';
 
@@ -1264,7 +1408,7 @@ function showDeathScreen() {
   panel.appendChild(stats);
   vrMenuSubtitle = `Your run has ended. Enemies killed: ${playerStats.enemiesKilled}. Rounds completed: ${playerStats.roundsCompleted}.`;
 
-  addMenuButton(panel, 'RETURN TO WEAPONS ROOM', () => resetToTraining());
+  addMenuButton(panel, 'RETURN TO SELECTION ROOM', () => resetSelectionRoom());
   refreshVRMenu();
 }
 
@@ -1400,7 +1544,11 @@ function startRun(selectedDifficulty) {
   enemyBaseDamage = settings.enemyDamage;
   enemyHealthBonus = settings.enemyHealthBonus;
   enemyDamageBonus = 0;
-  enemyBaseHealth = 100;
+  enemyBaseHealth = {
+  easy: 200,
+  medium: 300,
+  hard: 450
+}[difficulty];
 
   enemiesPerWave = settings.enemies;
 
@@ -1413,8 +1561,8 @@ function startRun(selectedDifficulty) {
 
   enemy.position.set(0, 0, -0.2);
   enemy.visible = true;
-  enemy.userData.health = 100;
-  enemy.userData.maxHealth = 100;
+  enemy.userData.health = enemyBaseHealth;
+  enemy.userData.maxHealth = enemyBaseHealth;
   enemy.userData.alive = true;
   enemy.userData.isTrainingDummy = true;
   enemy.userData.weaponPivot = null;
@@ -1422,14 +1570,19 @@ function startRun(selectedDifficulty) {
   equipEnemyWeapon('sword', enemy);
   makeHealthBar(enemy);
 
-  setPlayerPosition(0, 0, -2.5);
+  setPlayerPosition(0, -2.5);
   player.rotation.set(0, 0, 0);
 
   playerHealth = playerStats.maxHealth;
   updateHUD();
 
-  showTrainingMenu();
+  gameState = 'training';
+  overlay.style.display = 'none';
+  vrMenuTitle = '';
+  refreshVRMenu();
+
   setMessage(`${difficulty.toUpperCase()} MODE - DEFEAT THE TRAINING RAIDER`);
+  
 }
 
 function beginColosseum() {
@@ -1522,11 +1675,11 @@ function chooseUpgrade(type) {
   if (type === 'health') {
     playerStats.maxHealth += 15;
     playerHealth = playerStats.maxHealth;
-    enemyHealthBonus += 5;
+    enemyHealthBonus += 10;
   } else {
     playerStats.damageBonus += 15;
     playerDamage = weaponStats[selectedWeapon].damage + playerStats.damageBonus;
-    enemyDamageBonus += 5;
+    enemyDamageBonus += 10;
   }
 
   enemiesPerWave += 2;
@@ -1548,8 +1701,8 @@ function chooseUpgrade(type) {
 
   setMessage(
     type === 'health'
-      ? 'MAX HEALTH +15. ENEMIES GAIN +5 HEALTH.'
-      : 'DAMAGE +15. ENEMIES GAIN +5 DAMAGE.'
+      ? 'MAX HEALTH +15. ENEMIES GAIN +10 HEALTH.'
+      : 'DAMAGE +15. ENEMIES GAIN +10 DAMAGE.'
   );
 }
 
@@ -1581,6 +1734,48 @@ function damageEnemy(target, amount) {
   }
 }
 
+function damageSelectionDummy(target, amount) {
+  if (gameState !== 'selecting' || !target.userData.alive) return;
+
+  target.userData.health = Math.max(0, target.userData.health - amount);
+  updateEnemyHealthBar(target);
+
+  if (target.userData.health > 0) return;
+
+  target.userData.alive = false;
+
+  const type = target.userData.selectionType;
+  const value = target.userData.selectionValue.toLowerCase();
+
+  if (type === 'difficulty') {
+    selectionDifficulty = value;
+    setMessage(`${value.toUpperCase()} DIFFICULTY SELECTED`);
+  } else {
+    selectionWeapon = value;
+    selectWeapon(value);
+    setMessage(`${value.toUpperCase()} SELECTED`);
+  }
+
+  // Remove the other two dummies in this category.
+for (const dummy of selectionDummies) {
+  if (
+    dummy !== target &&
+    dummy.userData.selectionType === type
+  ) {
+    dummy.userData.alive = false;
+    selectionRoom.remove(dummy);
+    selectionRoom.remove(dummy.userData.selectionLabel);
+  }
+}
+
+selectionRoom.remove(target);
+selectionRoom.remove(target.userData.selectionLabel);
+
+  if (selectionDifficulty && selectionWeapon) {
+    setMessage('CHOICES COMPLETE - PREPARING TRAINING...');
+    startRun(selectionDifficulty);
+  }
+}
 function damageTrainingDummy(amount) {
   if (gameState !== 'training' || !enemy.userData.alive) return;
 
@@ -1831,6 +2026,13 @@ for (let i = 0; i < 2; i++) {
 
   controller.addEventListener('connected', event => {
     controller.userData.inputSource = event.data;
+    if (
+      event.data.handedness === 'right' &&
+      (gameState === 'selecting' || gameState === 'training') &&
+      (!heldBy || heldBy === 'desktop')
+    ) {
+      grabWeapon(grip);
+    }
   });
 
   controller.addEventListener('selectstart', () => {
@@ -2013,7 +2215,7 @@ function updatePlayerMovement(dt) {
     }
   }
 
-  if (gameState === 'arena') {
+   if (gameState === 'arena') {
     const dx = player.position.x - ARENA_CENTER.x;
     const dz = player.position.z - ARENA_CENTER.z;
     const distance = Math.hypot(dx, dz);
@@ -2023,11 +2225,15 @@ function updatePlayerMovement(dt) {
       player.position.x = ARENA_CENTER.x + dx * scale;
       player.position.z = ARENA_CENTER.z + dz * scale;
     }
+  } else if (gameState === 'selecting') {
+    player.position.x = THREE.MathUtils.clamp(player.position.x, -25.2, -14.8);
+    player.position.z = THREE.MathUtils.clamp(player.position.z, -5.2, 5.2);
   } else {
     player.position.x = THREE.MathUtils.clamp(player.position.x, -5.2, 5.2);
     player.position.z = THREE.MathUtils.clamp(player.position.z, -5.2, 5.2);
   }
 }
+
 
 function animateEnemyWeapon(foe, dt, now, distance) {
   const pivot = foe.userData.weaponPivot;
@@ -2143,7 +2349,7 @@ function updateEnemies(dt, now) {
     if (distance > stats.reach * 0.72 && !foe.userData.attackActive) {
       direction.normalize();
 
-      const speed = foe.userData.isBoss ? 1.25 : 1.15;
+      const speed = foe.userData.isBoss ? 2.7 : 2.4;
       foe.position.addScaledVector(direction, speed * dt);
 
       const dx = foe.position.x - ARENA_CENTER.x;
@@ -2179,12 +2385,15 @@ function updatePlayerWeapon(dt, now) {
       let hitTarget = null;
       let nearest = Infinity;
 
-      const targets = gameState === 'training'
-        ? (enemy.userData.alive ? [enemy] : [])
-        : activeEnemies;
+      const targets =
+        gameState === 'selecting'
+          ? selectionDummies.filter(dummy => dummy.userData.alive)
+          : gameState === 'training'
+            ? (enemy.userData.alive ? [enemy] : [])
+            : activeEnemies;
 
       for (const target of targets) {
-        const center = target.position.clone().add(
+        const center = target.getWorldPosition(new THREE.Vector3()).add(
           new THREE.Vector3(0, 1.05, 0)
         );
 
@@ -2207,7 +2416,9 @@ function updatePlayerWeapon(dt, now) {
         const multiplier = THREE.MathUtils.clamp(speed / 3, 0.5, 2);
         const damage = playerDamage * multiplier;
 
-        if (gameState === 'training') {
+        if (gameState === 'selecting') {
+          damageSelectionDummy(hitTarget, damage);
+        } else if (gameState === 'training') {
           damageTrainingDummy(damage);
         } else if (gameState === 'arena') {
           damageEnemy(hitTarget, damage);
@@ -2280,6 +2491,13 @@ function setArenaAmbience(enabled) {
 
       crowdSource.connect(crowdFilter).connect(crowdGain).connect(audioContext.destination);
       crowdSource.start();
+
+      const murmurLfo = audioContext.createOscillator();
+      const murmurDepth = audioContext.createGain();
+      murmurLfo.frequency.value = 0.18;
+      murmurDepth.gain.value = 180;
+      murmurLfo.connect(murmurDepth).connect(crowdFilter.frequency);
+      murmurLfo.start();
     }
 
     crowdGain.gain.cancelScheduledValues(audioContext.currentTime);
@@ -2292,7 +2510,6 @@ function setArenaAmbience(enabled) {
     // Ambient audio is optional.
   }
 }
-
 function playClashSound() {
   try {
     audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
@@ -2400,16 +2617,25 @@ function animate() {
   updateThrownWeapon(dt);
   updateDesktopWeapon(dt);
 
-  if (gameState === 'training' && enemy.userData.healthBar) {
-    enemy.userData.healthBar.lookAt(
-      camera.getWorldPosition(new THREE.Vector3())
-    );
-  }
+if (gameState === 'training' && enemy.userData.healthBar) {
+  enemy.userData.healthBar.lookAt(
+    camera.getWorldPosition(new THREE.Vector3())
+  );
+}
 
+if (gameState === 'selecting') {
+  for (const dummy of selectionDummies) {
+    if (dummy.userData.healthBar) {
+      dummy.userData.healthBar.lookAt(
+        camera.getWorldPosition(new THREE.Vector3())
+      );
+    }
+  }
+}
   if (gameState === 'arena') {
     updateEnemies(dt, now);
     updatePlayerWeapon(dt, now);
-  } else if (gameState === 'training') {
+  } else if (gameState === 'training' || gameState === 'selecting') {
     updatePlayerWeapon(dt, now);
   }
 
@@ -2440,5 +2666,5 @@ window.addEventListener('resize', () => {
 });
 
 updateHUD();
-showMainMenu();
+showSelectionRoom();
 refreshVRMenu();
