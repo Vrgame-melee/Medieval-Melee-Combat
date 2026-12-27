@@ -689,10 +689,6 @@ for (let i = 0; i < 2; i++) {
     grabSword(grip);
   }
 });
-
-  controller.addEventListener('squeezeend', () => {
-    if (heldBy === grip) throwSword(grip);
-  });
 }
 
 // VR MOVEMENT SETTINGS
